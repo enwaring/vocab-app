@@ -1,13 +1,16 @@
 /**
- * 背单词应用 - Google Apps Script 中转接口 (v0.2.0)
+ * 背单词应用 - Google Apps Script 中转接口 (v0.4.0)
  *
  * 部署前请在 Apps Script 的「项目设置 -> 脚本属性」中添加：
  *   API_KEY = 你自定义的访问口令
  *
- * 表格会自动创建名为 "words" 的工作表并写入表头。
+ * 升级说明（v0.4.0 新增图片上传）：
+ *   粘贴更新后，请点击「部署 -> 管理部署 -> 编辑 -> 版本选“新版本” -> 部署」。
+ *   首次上传图片时会自动在 Google Drive 创建「西语词库_图片」文件夹。
  */
 
 const SHEET_NAME = 'words';
+const IMAGE_FOLDER_NAME = '西语词库_图片';
 const HEADERS = [
   'id',
   'category',     // 分类：口语 / 口译
@@ -16,9 +19,10 @@ const HEADERS = [
   'note',         // 备注（选填）
   'created_at',   // 创建时间 ISO
   'updated_at',   // 更新时间 ISO
-  'mastery',      // 掌握度（预留：0=新词, 1=模糊, 2=熟悉）
-  'review_count', // 复习次数（预留）
-  'next_review'   // 下次复习时间（预留）
+  'mastery',      // 掌握度（0=新词, 1=模糊, 2=熟悉）
+  'review_count', // 复习次数
+  'next_review',  // 下次复习时间（预留）
+  'image_url'     // 配图链接（Google Drive）
 ];
 
 function getApiKey_() {
@@ -49,11 +53,46 @@ function getOrCreateSheet_() {
     sheet = ss.insertSheet(SHEET_NAME);
     sheet.appendRow(HEADERS);
     sheet.setFrozenRows(1);
-  } else if (sheet.getLastRow() === 0) {
+    return sheet;
+  }
+  if (sheet.getLastRow() === 0) {
     sheet.appendRow(HEADERS);
     sheet.setFrozenRows(1);
+    return sheet;
   }
+  // Ensure newly added columns (like image_url) exist on existing sheets
+  const currentLastCol = Math.max(1, sheet.getLastColumn());
+  const currentHeaders = sheet.getRange(1, 1, 1, currentLastCol).getValues()[0];
+  HEADERS.forEach((h, idx) => {
+    if (currentHeaders.length <= idx || String(currentHeaders[idx]).trim() !== h) {
+      if (currentHeaders.length <= idx) {
+        sheet.getRange(1, idx + 1).setValue(h);
+      }
+    }
+  });
   return sheet;
+}
+
+function getOrCreateImageFolder_() {
+  const props = PropertiesService.getScriptProperties();
+  const cachedId = props.getProperty('IMAGE_FOLDER_ID');
+  if (cachedId) {
+    try {
+      const folder = DriveApp.getFolderById(cachedId);
+      if (!folder.isTrashed()) return folder;
+    } catch (e) {
+      // Folder deleted or inaccessible; recreate below
+    }
+  }
+  const existing = DriveApp.getFoldersByName(IMAGE_FOLDER_NAME);
+  if (existing.hasNext()) {
+    const folder = existing.next();
+    props.setProperty('IMAGE_FOLDER_ID', folder.getId());
+    return folder;
+  }
+  const created = DriveApp.createFolder(IMAGE_FOLDER_NAME);
+  props.setProperty('IMAGE_FOLDER_ID', created.getId());
+  return created;
 }
 
 function rowToObject_(row) {
@@ -77,7 +116,7 @@ function findRowIndexById_(sheet, id) {
   const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
   for (let i = 0; i < ids.length; i++) {
     if (String(ids[i][0]) === String(id)) {
-      return i + 2; // 1-indexed sheet row
+      return i + 2;
     }
   }
   return -1;
@@ -102,17 +141,8 @@ function doGet(e) {
   if (action === 'list') {
     let words = getAllWords_(sheet);
     const category = (params.category || '').trim();
-    const q = (params.q || '').trim().toLowerCase();
-
     if (category && category !== '全部') {
       words = words.filter(w => w.category === category);
-    }
-    if (q) {
-      words = words.filter(w =>
-        w.es.toLowerCase().includes(q) ||
-        w.zh.toLowerCase().includes(q) ||
-        w.note.toLowerCase().includes(q)
-      );
     }
     return jsonResponse_({ ok: true, words: words });
   }
@@ -132,8 +162,32 @@ function doPost(e) {
   if (!auth.ok) return jsonResponse_(auth);
 
   const action = body.action || '';
-  const sheet = getOrCreateSheet_();
   const now = new Date().toISOString();
+
+  if (action === 'upload_image') {
+    const base64Data = String(body.data || '');
+    const mimeType = String(body.mimeType || 'image/jpeg');
+    const fileName = String(body.fileName || ('vocab_' + Date.now() + '.jpg'));
+    if (!base64Data) {
+      return jsonResponse_({ ok: false, error: '未收到图片数据' });
+    }
+    const cleanBase64 = base64Data.indexOf(',') !== -1 ? base64Data.split(',')[1] : base64Data;
+    const blob = Utilities.newBlob(Utilities.base64Decode(cleanBase64), mimeType, fileName);
+    const folder = getOrCreateImageFolder_();
+    const file = folder.createFile(blob);
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    const fileId = file.getId();
+    // lh3 thumbnail endpoint renders reliably inside <img> tags
+    const imageUrl = 'https://lh3.googleusercontent.com/d/' + fileId;
+    return jsonResponse_({
+      ok: true,
+      fileId: fileId,
+      imageUrl: imageUrl,
+      folderName: IMAGE_FOLDER_NAME
+    });
+  }
+
+  const sheet = getOrCreateSheet_();
 
   if (action === 'add') {
     const item = {
@@ -146,35 +200,14 @@ function doPost(e) {
       updated_at: now,
       mastery: '0',
       review_count: '0',
-      next_review: ''
+      next_review: '',
+      image_url: String(body.image_url || '').trim()
     };
     if (!item.es && !item.zh) {
       return jsonResponse_({ ok: false, error: '西语和中文不能同时为空' });
     }
     sheet.appendRow(HEADERS.map(h => item[h]));
     return jsonResponse_({ ok: true, word: item });
-  }
-
-  if (action === 'batch_add') {
-    const items = Array.isArray(body.items) ? body.items : [];
-    if (items.length === 0) {
-      return jsonResponse_({ ok: false, error: '没有可导入的数据' });
-    }
-    const rows = items.map(raw => [
-      Utilities.getUuid(),
-      String(raw.category || '口语').trim(),
-      String(raw.es || '').trim(),
-      String(raw.zh || '').trim(),
-      String(raw.note || '').trim(),
-      now,
-      now,
-      '0',
-      '0',
-      ''
-    ]);
-    const startRow = sheet.getLastRow() + 1;
-    sheet.getRange(startRow, 1, rows.length, HEADERS.length).setValues(rows);
-    return jsonResponse_({ ok: true, imported: rows.length });
   }
 
   if (action === 'update') {
@@ -193,7 +226,8 @@ function doPost(e) {
       updated_at: now,
       mastery: body.mastery !== undefined ? String(body.mastery) : existing.mastery,
       review_count: body.review_count !== undefined ? String(body.review_count) : existing.review_count,
-      next_review: body.next_review !== undefined ? String(body.next_review) : existing.next_review
+      next_review: body.next_review !== undefined ? String(body.next_review) : existing.next_review,
+      image_url: body.image_url !== undefined ? String(body.image_url).trim() : existing.image_url
     };
     sheet.getRange(rowIdx, 1, 1, HEADERS.length).setValues([HEADERS.map(h => updated[h])]);
     return jsonResponse_({ ok: true, word: updated });

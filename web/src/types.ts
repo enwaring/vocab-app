@@ -11,6 +11,7 @@ export interface WordItem {
   mastery: string; // '0' = 新词, '1' = 模糊, '2' = 熟悉
   review_count: string;
   next_review: string;
+  image_url?: string;
 }
 
 export interface AppSettings {
@@ -23,4 +24,5 @@ export interface DraftWord {
   es: string;
   zh: string;
   note: string;
+  image_url?: string;
 }

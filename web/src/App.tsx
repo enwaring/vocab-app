@@ -2,27 +2,39 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Edit3,
+  Image as ImageIcon,
   Layers,
+  ListTree,
   Plus,
   RefreshCw,
   Search,
   Settings as SettingsIcon,
+  Shuffle,
   Trash2,
-  Upload,
+  X,
 } from 'lucide-react';
 import {
   apiAddWord,
-  apiBatchAdd,
   apiDeleteWord,
   apiListWords,
   apiPing,
   apiUpdateWord,
+  apiUploadImage,
 } from './lib/api';
-import { parseImportText } from './lib/importParser';
+import { normalizeText } from './lib/normalize';
 import { hasValidSettings, loadSettings, saveSettings } from './lib/storage';
 import { AppSettings, Category, DraftWord, WordItem } from './types';
 
-type Tab = 'words' | 'study' | 'import' | 'settings';
+type Tab = 'words' | 'study' | 'settings';
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('读取图片失败'));
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('words');
@@ -32,7 +44,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  // Filters
+  // Filters & pagination
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [catFilter, setCatFilter] = useState<'全部' | Category>('全部');
@@ -50,17 +62,21 @@ export default function App() {
     es: '',
     zh: '',
     note: '',
+    image_url: '',
   });
   const [saving, setSaving] = useState(false);
+  const [uploadingImg, setUploadingImg] = useState(false);
+
+  // Lightbox preview
+  const [lightboxUrl, setLightboxUrl] = useState('');
+
+  // Related words modal
+  const [relatedTarget, setRelatedTarget] = useState<WordItem | null>(null);
 
   // Study state
+  const [shuffleMode, setShuffleMode] = useState(true);
   const [studyIndex, setStudyIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
-
-  // Import state
-  const [importCategory, setImportCategory] = useState<Category>('口译');
-  const [importText, setImportText] = useState('');
-  const [importing, setImporting] = useState(false);
 
   // Settings form state
   const [formUrl, setFormUrl] = useState(settings.apiUrl);
@@ -90,34 +106,53 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Fuzzy accent/tilde-insensitive search across es, zh, note
   const filteredWords = useMemo(() => {
-    const q = deferredQuery.trim().toLowerCase();
+    const q = normalizeText(deferredQuery.trim());
     return words.filter((w) => {
       if (catFilter !== '全部' && w.category !== catFilter) return false;
       if (!q) return true;
       return (
-        w.es.toLowerCase().includes(q) ||
-        w.zh.toLowerCase().includes(q) ||
-        w.note.toLowerCase().includes(q)
+        normalizeText(w.es).includes(q) ||
+        normalizeText(w.zh).includes(q) ||
+        normalizeText(w.note).includes(q)
       );
     });
   }, [words, deferredQuery, catFilter]);
 
   const studyPool = useMemo(() => {
-    const pool = catFilter === '全部' ? words : words.filter((w) => w.category === catFilter);
-    return pool;
+    return catFilter === '全部' ? words : words.filter((w) => w.category === catFilter);
   }, [words, catFilter]);
 
-  const currentStudyWord = studyPool.length > 0 ? studyPool[studyIndex % studyPool.length] : null;
+  const currentStudyWord =
+    studyPool.length > 0 ? studyPool[studyIndex % studyPool.length] : null;
 
-  const parsedPreview = useMemo(
-    () => parseImportText(importText, importCategory),
-    [importText, importCategory],
-  );
+  const relatedNeighbors = useMemo(() => {
+    if (!relatedTarget) return [];
+    const idx = words.findIndex((w) => w.id === relatedTarget.id);
+    if (idx === -1) return [relatedTarget];
+    const start = Math.max(0, idx - 5);
+    const end = Math.min(words.length, idx + 6);
+    return words.slice(start, end);
+  }, [relatedTarget, words]);
+
+  function pickNextStudyIndex() {
+    if (studyPool.length <= 1) return 0;
+    if (shuffleMode) {
+      return Math.floor(Math.random() * studyPool.length);
+    }
+    return (studyIndex + 1) % studyPool.length;
+  }
 
   function openAddModal() {
     setEditingWord(null);
-    setDraft({ category: catFilter === '口译' ? '口译' : '口语', es: '', zh: '', note: '' });
+    setDraft({
+      category: catFilter === '口译' ? '口译' : '口语',
+      es: '',
+      zh: '',
+      note: '',
+      image_url: '',
+    });
     setModalOpen(true);
   }
 
@@ -128,8 +163,48 @@ export default function App() {
       es: item.es,
       zh: item.zh,
       note: item.note,
+      image_url: item.image_url || '',
     });
     setModalOpen(true);
+  }
+
+  async function handleImageFile(file: File) {
+    if (!configured) {
+      setError('请先在「设置」连接 Google 表格后再上传图片');
+      return;
+    }
+    setUploadingImg(true);
+    setError('');
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      const imageUrl = await apiUploadImage(settings, {
+        dataUrl,
+        mimeType: file.type || 'image/jpeg',
+        fileName: file.name || `vocab_${Date.now()}.png`,
+      });
+      setDraft((prev) => ({ ...prev, image_url: imageUrl }));
+      setNotice('图片已上传到 Google Drive「西语词库_图片」文件夹');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '图片上传失败（请确认已重新部署新版 Code.gs）');
+    } finally {
+      setUploadingImg(false);
+    }
+  }
+
+  function handleModalPaste(e: React.ClipboardEvent) {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          handleImageFile(file);
+          return;
+        }
+      }
+    }
   }
 
   async function handleSaveWord(e: React.FormEvent) {
@@ -173,33 +248,17 @@ export default function App() {
   async function handleRate(level: '0' | '1' | '2') {
     if (!currentStudyWord) return;
     const nextCount = String((parseInt(currentStudyWord.review_count || '0', 10) || 0) + 1);
+    const targetWord = currentStudyWord;
     setFlipped(false);
-    setStudyIndex((i) => i + 1);
+    setStudyIndex(pickNextStudyIndex());
     try {
-      const updated = await apiUpdateWord(settings, currentStudyWord.id, {
+      const updated = await apiUpdateWord(settings, targetWord.id, {
         mastery: level,
         review_count: nextCount,
       });
       setWords((prev) => prev.map((w) => (w.id === updated.id ? updated : w)));
     } catch (err) {
       setError(err instanceof Error ? err.message : '同步复习进度失败');
-    }
-  }
-
-  async function handleBatchImport() {
-    if (parsedPreview.length === 0) return;
-    setImporting(true);
-    setError('');
-    setNotice('');
-    try {
-      const count = await apiBatchAdd(settings, parsedPreview);
-      setNotice(`成功导入 ${count} 条词汇！`);
-      setImportText('');
-      await refreshWords(settings);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '批量导入失败');
-    } finally {
-      setImporting(false);
     }
   }
 
@@ -241,7 +300,6 @@ export default function App() {
   const navItems: { id: Tab; label: string; icon: typeof BookOpen }[] = [
     { id: 'words', label: '查词', icon: BookOpen },
     { id: 'study', label: '背词', icon: Layers },
-    { id: 'import', label: '导入', icon: Upload },
     { id: 'settings', label: '设置', icon: SettingsIcon },
   ];
 
@@ -249,7 +307,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.3.2</span>
+          西语词库 <span className="app-badge">v0.4.0</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -271,7 +329,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.3.2</span>
+            <span className="app-badge">v0.4.0</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -291,274 +349,255 @@ export default function App() {
         </header>
 
         <main className="main-content">
-        {!configured && tab !== 'settings' && (
-          <div className="banner">
-            <span>尚未连接 Google 表格，请先到「设置」填写接口地址和口令。</span>
-            <button className="btn btn-primary" onClick={() => setTab('settings')}>
-              去设置
-            </button>
-          </div>
-        )}
-
-        {error && <div className="error-box">{error}</div>}
-        {notice && <div className="ok-box">{notice}</div>}
-
-        {tab === 'words' && (
-          <>
-            <div className="search-row">
-              <div className="search-input-wrap">
-                <Search size={16} className="search-icon" />
-                <input
-                  type="text"
-                  placeholder="搜索西语、中文或备注..."
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </div>
+          {!configured && tab !== 'settings' && (
+            <div className="banner">
+              <span>尚未连接 Google 表格，请先到「设置」填写接口地址和口令。</span>
+              <button className="btn btn-primary" onClick={() => setTab('settings')}>
+                去设置
+              </button>
             </div>
+          )}
 
-            <div className="chips">
-              {(['全部', '口语', '口译'] as const).map((cat) => (
-                <button
-                  key={cat}
-                  className={`chip ${catFilter === cat ? 'active' : ''}`}
-                  onClick={() => {
-                    setCatFilter(cat);
-                    setStudyIndex(0);
-                  }}
-                >
-                  {cat}
-                  {cat === '全部'
-                    ? ` (${words.length})`
-                    : ` (${words.filter((w) => w.category === cat).length})`}
-                </button>
-              ))}
-            </div>
+          {error && <div className="error-box">{error}</div>}
+          {notice && <div className="ok-box">{notice}</div>}
 
-            {loading ? (
-              <div className="empty-state">正在同步 Google 表格…</div>
-            ) : filteredWords.length === 0 ? (
-              <div className="empty-state">
-                {configured ? '暂时没有匹配的词条，点右上角「新增」或去「导入」添加。' : '连接表格后这里会显示你的词库。'}
+          {tab === 'words' && (
+            <>
+              <div className="search-row">
+                <div className="search-input-wrap">
+                  <Search size={16} className="search-icon" />
+                  <input
+                    type="text"
+                    placeholder="模糊搜索西语（忽略重音和 ñ）、中文或备注..."
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </div>
               </div>
-            ) : (
-              <>
-                <div className="word-list">
-                  {filteredWords.slice(0, visibleCount).map((w) => (
-                    <div className="word-card" key={w.id}>
-                      <div className="word-top">
-                        <div>
-                          <p className="word-es">{w.es || '（无西语）'}</p>
-                          <p className="word-zh">{w.zh || '（无中文）'}</p>
+
+              <div className="chips">
+                {(['全部', '口语', '口译'] as const).map((cat) => (
+                  <button
+                    key={cat}
+                    className={`chip ${catFilter === cat ? 'active' : ''}`}
+                    onClick={() => {
+                      setCatFilter(cat);
+                      setStudyIndex(0);
+                    }}
+                  >
+                    {cat}
+                    {cat === '全部'
+                      ? ` (${words.length})`
+                      : ` (${words.filter((w) => w.category === cat).length})`}
+                  </button>
+                ))}
+              </div>
+
+              {loading ? (
+                <div className="empty-state">正在同步 Google 表格…</div>
+              ) : filteredWords.length === 0 ? (
+                <div className="empty-state">
+                  {configured
+                    ? '暂时没有匹配的词条，点右上角「新增」添加。'
+                    : '连接表格后这里会显示你的词库。'}
+                </div>
+              ) : (
+                <>
+                  <div className="word-list">
+                    {filteredWords.slice(0, visibleCount).map((w) => (
+                      <div className="word-card" key={w.id}>
+                        <div className="word-top">
+                          <div>
+                            <p className="word-es">{w.es || '（无西语）'}</p>
+                            <p className="word-zh">{w.zh || '（无中文）'}</p>
+                          </div>
+                          <span
+                            className={`cat-tag ${
+                              w.category === '口译' ? 'cat-interp' : 'cat-oral'
+                            }`}
+                          >
+                            {w.category || '口语'}
+                          </span>
                         </div>
-                        <span
-                          className={`cat-tag ${w.category === '口译' ? 'cat-interp' : 'cat-oral'}`}
-                        >
-                          {w.category || '口语'}
-                        </span>
+                        {w.note && <p className="word-note">{w.note}</p>}
+                        {w.image_url && (
+                          <img
+                            src={w.image_url}
+                            alt={w.es || '词条配图'}
+                            className="word-thumb"
+                            loading="lazy"
+                            onClick={() => setLightboxUrl(w.image_url!)}
+                          />
+                        )}
+                        <div className="word-actions">
+                          <button
+                            className="icon-btn"
+                            onClick={() => setRelatedTarget(w)}
+                            title="查看前后记录的关联词汇"
+                          >
+                            <ListTree size={13} /> 关联
+                          </button>
+                          <button className="icon-btn" onClick={() => openEditModal(w)}>
+                            <Edit3 size={13} /> 编辑
+                          </button>
+                          <button
+                            className="icon-btn danger"
+                            onClick={() => handleDeleteWord(w.id)}
+                          >
+                            <Trash2 size={13} /> 删除
+                          </button>
+                        </div>
                       </div>
-                      {w.note && <p className="word-note">{w.note}</p>}
-                      <div className="word-actions">
-                        <button className="icon-btn" onClick={() => openEditModal(w)}>
-                          <Edit3 size={13} /> 编辑
-                        </button>
-                        <button className="icon-btn danger" onClick={() => handleDeleteWord(w.id)}>
-                          <Trash2 size={13} /> 删除
-                        </button>
-                      </div>
+                    ))}
+                  </div>
+                  {filteredWords.length > visibleCount && (
+                    <div style={{ textAlign: 'center', marginTop: 18 }}>
+                      <button
+                        className="btn"
+                        onClick={() => setVisibleCount((c) => c + 60)}
+                      >
+                        加载更多（已显示 {visibleCount} / {filteredWords.length}）
+                      </button>
                     </div>
+                  )}
+                </>
+              )}
+            </>
+          )}
+
+          {tab === 'study' && (
+            <>
+              <div className="study-toolbar">
+                <div className="chips" style={{ marginBottom: 0 }}>
+                  {(['全部', '口语', '口译'] as const).map((cat) => (
+                    <button
+                      key={cat}
+                      className={`chip ${catFilter === cat ? 'active' : ''}`}
+                      onClick={() => {
+                        setCatFilter(cat);
+                        setStudyIndex(0);
+                        setFlipped(false);
+                      }}
+                    >
+                      {cat}
+                    </button>
                   ))}
                 </div>
-                {filteredWords.length > visibleCount && (
-                  <div style={{ textAlign: 'center', marginTop: 18 }}>
-                    <button
-                      className="btn"
-                      onClick={() => setVisibleCount((c) => c + 60)}
+                <button
+                  className={`chip ${shuffleMode ? 'active' : ''}`}
+                  onClick={() => setShuffleMode((m) => !m)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                >
+                  <Shuffle size={13} /> {shuffleMode ? '随机背词' : '顺序背词'}
+                </button>
+              </div>
+
+              {!currentStudyWord ? (
+                <div className="empty-state">当前分类还没有可背的单词。</div>
+              ) : (
+                <>
+                  <div className="flashcard" onClick={() => setFlipped((f) => !f)}>
+                    <span
+                      className={`cat-tag ${
+                        currentStudyWord.category === '口译' ? 'cat-interp' : 'cat-oral'
+                      }`}
                     >
-                      加载更多（已显示 {visibleCount} / {filteredWords.length}）
-                    </button>
+                      {currentStudyWord.category || '口语'}
+                    </span>
+                    <div className="flashcard-es">{currentStudyWord.es || '（无西语）'}</div>
+                    {flipped ? (
+                      <>
+                        <div className="flashcard-zh">{currentStudyWord.zh || '（无中文）'}</div>
+                        {currentStudyWord.note && (
+                          <div className="flashcard-hint">{currentStudyWord.note}</div>
+                        )}
+                        {currentStudyWord.image_url && (
+                          <img
+                            src={currentStudyWord.image_url}
+                            alt={currentStudyWord.es}
+                            className="word-thumb"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setLightboxUrl(currentStudyWord.image_url!);
+                            }}
+                          />
+                        )}
+                      </>
+                    ) : (
+                      <div className="flashcard-hint">点击卡片查看中文与备注</div>
+                    )}
                   </div>
-                )}
-              </>
-            )}
-          </>
-        )}
 
-        {tab === 'study' && (
-          <>
-            <div className="chips">
-              {(['全部', '口语', '口译'] as const).map((cat) => (
-                <button
-                  key={cat}
-                  className={`chip ${catFilter === cat ? 'active' : ''}`}
-                  onClick={() => {
-                    setCatFilter(cat);
-                    setStudyIndex(0);
-                    setFlipped(false);
-                  }}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-
-            {!currentStudyWord ? (
-              <div className="empty-state">当前分类还没有可背的单词。</div>
-            ) : (
-              <>
-                <div className="flashcard" onClick={() => setFlipped((f) => !f)}>
-                  <span
-                    className={`cat-tag ${
-                      currentStudyWord.category === '口译' ? 'cat-interp' : 'cat-oral'
-                    }`}
-                  >
-                    {currentStudyWord.category || '口语'}
-                  </span>
-                  <div className="flashcard-es">{currentStudyWord.es || '（无西语）'}</div>
-                  {flipped ? (
-                    <>
-                      <div className="flashcard-zh">{currentStudyWord.zh || '（无中文）'}</div>
-                      {currentStudyWord.note && (
-                        <div className="flashcard-hint">{currentStudyWord.note}</div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="flashcard-hint">点击卡片查看中文与备注</div>
+                  {flipped && (
+                    <div className="rate-row">
+                      <button className="rate-btn rate-hard" onClick={() => handleRate('0')}>
+                        不认识
+                      </button>
+                      <button className="rate-btn rate-mid" onClick={() => handleRate('1')}>
+                        模糊
+                      </button>
+                      <button className="rate-btn rate-easy" onClick={() => handleRate('2')}>
+                        熟悉
+                      </button>
+                    </div>
                   )}
-                </div>
 
-                {flipped && (
-                  <div className="rate-row">
-                    <button className="rate-btn rate-hard" onClick={() => handleRate('0')}>
-                      不认识
-                    </button>
-                    <button className="rate-btn rate-mid" onClick={() => handleRate('1')}>
-                      模糊
-                    </button>
-                    <button className="rate-btn rate-easy" onClick={() => handleRate('2')}>
-                      熟悉
-                    </button>
-                  </div>
-                )}
-
-                <p style={{ textAlign: 'center', fontSize: 13, color: '#6b7280', marginTop: 14 }}>
-                  第 {(studyIndex % studyPool.length) + 1} / {studyPool.length} 张
-                </p>
-              </>
-            )}
-          </>
-        )}
-
-        {tab === 'import' && (
-          <div className="card">
-            <h3 style={{ marginTop: 0 }}>批量导入老表格数据</h3>
-            <p style={{ fontSize: 13, color: '#6b7280', marginTop: 0 }}>
-              可直接从 Google 表格复制多行粘贴：<strong>「口译」</strong>（制表符分列：西语 / 中文 / 备注）会自动按列对应；
-              <strong>「口语」</strong>（西语和中文混在一格）会自动拆分并预览。
-            </p>
-            <div className="field">
-              <label>导入分类</label>
-              <select
-                value={importCategory}
-                onChange={(e) => setImportCategory(e.target.value as Category)}
-              >
-                <option value="口译">口译</option>
-                <option value="口语">口语</option>
-              </select>
-            </div>
-            <div className="field">
-              <label>粘贴内容（每行一条）</label>
-              <textarea
-                rows={7}
-                placeholder={'例如：\ncachai\t懂了吗\t智利常用口语\n或混写：\npucha 真可惜'}
-                value={importText}
-                onChange={(e) => setImportText(e.target.value)}
-              />
-            </div>
-            <button
-              className="btn btn-primary"
-              disabled={!configured || parsedPreview.length === 0 || importing}
-              onClick={handleBatchImport}
-            >
-              <Upload size={15} /> {importing ? '正在导入…' : `确认导入 (${parsedPreview.length} 条)`}
-            </button>
-
-            {parsedPreview.length > 0 && (
-              <div style={{ overflowX: 'auto' }}>
-                <table className="preview-table">
-                  <thead>
-                    <tr>
-                      <th>西语</th>
-                      <th>中文</th>
-                      <th>备注</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {parsedPreview.slice(0, 20).map((item, idx) => (
-                      <tr key={idx}>
-                        <td>{item.es}</td>
-                        <td>{item.zh}</td>
-                        <td>{item.note}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {parsedPreview.length > 20 && (
-                  <p style={{ fontSize: 12, color: '#6b7280' }}>
-                    仅预览前 20 条，实际会导入全部 {parsedPreview.length} 条。
+                  <p style={{ textAlign: 'center', fontSize: 13, color: '#6b7280', marginTop: 14 }}>
+                    {shuffleMode
+                      ? `随机模式 · 词池共 ${studyPool.length} 条`
+                      : `顺序模式 · 第 ${(studyIndex % studyPool.length) + 1} / ${studyPool.length} 张`}
                   </p>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+                </>
+              )}
+            </>
+          )}
 
-        {tab === 'settings' && (
-          <div className="card">
-            <h3 style={{ marginTop: 0 }}>连接 Google 表格</h3>
-            <p style={{ fontSize: 13, color: '#6b7280', marginTop: 0 }}>
-              这里填写的网址与口令<strong>仅保存在你当前设备的浏览器里</strong>，不会上传到 GitHub。
-            </p>
-            <form onSubmit={handleSaveSettings}>
-              <div className="field">
-                <label>Apps Script Web 应用 URL</label>
-                <input
-                  type="url"
-                  placeholder="https://script.google.com/macros/s/.../exec"
-                  value={formUrl}
-                  onChange={(e) => setFormUrl(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label>访问口令（API_KEY）</label>
-                <input
-                  type="password"
-                  placeholder="你在脚本属性中设置的 API_KEY"
-                  value={formKey}
-                  onChange={(e) => setFormKey(e.target.value)}
-                />
-              </div>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <button type="submit" className="btn btn-primary">
-                  保存设置
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={handleTestConnection}
-                  disabled={testing}
-                >
-                  {testing ? '测试中…' : '测试连接'}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
+          {tab === 'settings' && (
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>连接 Google 表格</h3>
+              <p style={{ fontSize: 13, color: '#6b7280', marginTop: 0 }}>
+                这里填写的网址与口令<strong>仅保存在你当前设备的浏览器里</strong>，不会上传到 GitHub。
+              </p>
+              <form onSubmit={handleSaveSettings}>
+                <div className="field">
+                  <label>Apps Script Web 应用 URL</label>
+                  <input
+                    type="url"
+                    placeholder="https://script.google.com/macros/s/.../exec"
+                    value={formUrl}
+                    onChange={(e) => setFormUrl(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label>访问口令（API_KEY）</label>
+                  <input
+                    type="password"
+                    placeholder="你在脚本属性中设置的 API_KEY"
+                    value={formKey}
+                    onChange={(e) => setFormKey(e.target.value)}
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button type="submit" className="btn btn-primary">
+                    保存设置
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={handleTestConnection}
+                    disabled={testing}
+                  >
+                    {testing ? '测试中…' : '测试连接'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
         </main>
       </div>
 
       <nav className="bottom-nav">
-        <div className="bottom-nav-inner">
+        <div className="bottom-nav-inner three-cols">
           <button
             className={`nav-item ${tab === 'words' ? 'active' : ''}`}
             onClick={() => setTab('words')}
@@ -572,12 +611,6 @@ export default function App() {
             <Layers size={19} /> 背词
           </button>
           <button
-            className={`nav-item ${tab === 'import' ? 'active' : ''}`}
-            onClick={() => setTab('import')}
-          >
-            <Upload size={19} /> 导入
-          </button>
-          <button
             className={`nav-item ${tab === 'settings' ? 'active' : ''}`}
             onClick={() => setTab('settings')}
           >
@@ -588,7 +621,7 @@ export default function App() {
 
       {modalOpen && (
         <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} onPaste={handleModalPaste}>
             <h3>{editingWord ? '编辑词条' : '新增词条'}</h3>
             <form onSubmit={handleSaveWord}>
               <div className="field">
@@ -628,16 +661,93 @@ export default function App() {
                   onChange={(e) => setDraft({ ...draft, note: e.target.value })}
                 />
               </div>
+              <div className="field">
+                <label>配图（选填，支持直接 Ctrl+V 粘贴截图或上传）</label>
+                <div className="image-upload-box">
+                  <label style={{ cursor: 'pointer', color: 'var(--primary)', fontWeight: 600 }}>
+                    <ImageIcon size={15} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                    {uploadingImg ? '正在上传到 Google Drive…' : '选择图片上传（或直接粘贴）'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      disabled={uploadingImg}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleImageFile(file);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {draft.image_url && (
+                    <div className="image-upload-preview">
+                      <img src={draft.image_url} alt="预览" />
+                      <button
+                        type="button"
+                        className="icon-btn danger"
+                        style={{ marginTop: 6 }}
+                        onClick={() => setDraft({ ...draft, image_url: '' })}
+                      >
+                        <X size={12} /> 移除图片
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
               <div className="modal-footer">
                 <button type="button" className="btn" onClick={() => setModalOpen(false)}>
                   取消
                 </button>
-                <button type="submit" className="btn btn-primary" disabled={saving}>
+                <button type="submit" className="btn btn-primary" disabled={saving || uploadingImg}>
                   {saving ? '保存中…' : '保存'}
                 </button>
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {relatedTarget && (
+        <div className="modal-backdrop" onClick={() => setRelatedTarget(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3>关联词汇（前后记录的上下文）</h3>
+            <div className="related-list">
+              {relatedNeighbors.map((item) => (
+                <div
+                  key={item.id}
+                  className={`related-item ${item.id === relatedTarget.id ? 'current' : ''}`}
+                >
+                  <p className="related-item-es">
+                    {item.es || '（无西语）'}{' '}
+                    <span
+                      className={`cat-tag ${
+                        item.category === '口译' ? 'cat-interp' : 'cat-oral'
+                      }`}
+                    >
+                      {item.category || '口语'}
+                    </span>
+                  </p>
+                  <p className="related-item-zh">{item.zh || '（无中文）'}</p>
+                  {item.note && (
+                    <p style={{ fontSize: 12, color: '#6b7280', margin: '4px 0 0' }}>
+                      {item.note}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-primary" onClick={() => setRelatedTarget(null)}>
+                关闭
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {lightboxUrl && (
+        <div className="image-lightbox" onClick={() => setLightboxUrl('')}>
+          <img src={lightboxUrl} alt="大图预览" />
         </div>
       )}
     </div>

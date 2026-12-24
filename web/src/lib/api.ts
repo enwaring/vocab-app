@@ -1,14 +1,14 @@
 import { AppSettings, DraftWord, WordItem } from '../types';
 
-interface ApiResponse<T = Record<string, unknown>> {
+interface ApiResponse {
   ok: boolean;
   error?: string;
   message?: string;
   count?: number;
   words?: WordItem[];
   word?: WordItem;
-  imported?: number;
-  data?: T;
+  imageUrl?: string;
+  fileId?: string;
 }
 
 function normalizeUrl(url: string): string {
@@ -71,7 +71,16 @@ export async function apiDeleteWord(settings: AppSettings, id: string): Promise<
   await postJson(settings, { action: 'delete', id });
 }
 
-export async function apiBatchAdd(settings: AppSettings, items: DraftWord[]): Promise<number> {
-  const data = await postJson(settings, { action: 'batch_add', items });
-  return data.imported ?? items.length;
+export async function apiUploadImage(
+  settings: AppSettings,
+  file: { dataUrl: string; mimeType: string; fileName: string },
+): Promise<string> {
+  const data = await postJson(settings, {
+    action: 'upload_image',
+    data: file.dataUrl,
+    mimeType: file.mimeType,
+    fileName: file.fileName,
+  });
+  if (!data.imageUrl) throw new Error('服务端未返回图片地址');
+  return data.imageUrl;
 }
