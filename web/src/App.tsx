@@ -75,6 +75,7 @@ export default function App() {
   const [relatedTarget, setRelatedTarget] = useState<WordItem | null>(null);
 
   // Study state
+  const [studyMode, setStudyMode] = useState<'review' | 'browse'>('review');
   const [shuffleMode, setShuffleMode] = useState(true);
   const [studyIndex, setStudyIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -312,7 +313,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.4.2</span>
+          西语词库 <span className="app-badge">v0.4.3</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -334,7 +335,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.4.2</span>
+            <span className="app-badge">v0.4.3</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -525,13 +526,21 @@ export default function App() {
                     </button>
                   ))}
                 </div>
-                <button
-                  className={`chip ${shuffleMode ? 'active' : ''}`}
-                  onClick={() => setShuffleMode((m) => !m)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                >
-                  <Shuffle size={13} /> {shuffleMode ? '随机背词' : '顺序背词'}
-                </button>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    className={`chip ${studyMode === 'browse' ? 'active' : ''}`}
+                    onClick={() => setStudyMode((m) => (m === 'review' ? 'browse' : 'review'))}
+                  >
+                    {studyMode === 'browse' ? '浏览模式' : '复习模式'}
+                  </button>
+                  <button
+                    className={`chip ${shuffleMode ? 'active' : ''}`}
+                    onClick={() => setShuffleMode((m) => !m)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <Shuffle size={13} /> {shuffleMode ? '随机背词' : '顺序背词'}
+                  </button>
+                </div>
               </div>
 
               {!currentStudyWord ? (
@@ -584,24 +593,50 @@ export default function App() {
                     )}
                   </div>
 
-                  {flipped && (
-                    <div className="rate-row">
-                      <button className="rate-btn rate-hard" onClick={() => handleRate('0')}>
-                        不认识
+                  {studyMode === 'browse' ? (
+                    <div style={{ display: 'flex', justifyContent: 'center', gap: 12, maxWidth: 680, margin: '0 auto' }}>
+                      <button
+                        className="btn"
+                        style={{ flex: 1 }}
+                        onClick={() => {
+                          setFlipped(false);
+                          setStudyIndex((i) => (i - 1 + studyPool.length) % studyPool.length);
+                        }}
+                      >
+                        上一张
                       </button>
-                      <button className="rate-btn rate-mid" onClick={() => handleRate('1')}>
-                        模糊
-                      </button>
-                      <button className="rate-btn rate-easy" onClick={() => handleRate('2')}>
-                        熟悉
+                      <button
+                        className="btn btn-primary"
+                        style={{ flex: 1 }}
+                        onClick={() => {
+                          setFlipped(false);
+                          setStudyIndex(pickNextStudyIndex());
+                        }}
+                      >
+                        下一张
                       </button>
                     </div>
+                  ) : (
+                    flipped && (
+                      <div className="rate-row">
+                        <button className="rate-btn rate-hard" onClick={() => handleRate('0')}>
+                          不认识
+                        </button>
+                        <button className="rate-btn rate-mid" onClick={() => handleRate('1')}>
+                          模糊
+                        </button>
+                        <button className="rate-btn rate-easy" onClick={() => handleRate('2')}>
+                          熟悉
+                        </button>
+                      </div>
+                    )
                   )}
 
                   <p style={{ textAlign: 'center', fontSize: 13, color: '#6b7280', marginTop: 14 }}>
+                    {studyMode === 'browse' ? '浏览模式' : '复习模式'} ·{' '}
                     {shuffleMode
-                      ? `随机模式 · 词池共 ${studyPool.length} 条`
-                      : `顺序模式 · 第 ${(studyIndex % studyPool.length) + 1} / ${studyPool.length} 张`}
+                      ? `随机 · 词池共 ${studyPool.length} 条`
+                      : `顺序 · 第 ${(studyIndex % studyPool.length) + 1} / ${studyPool.length} 张`}
                   </p>
                 </>
               )}
