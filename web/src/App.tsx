@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Edit3,
@@ -34,7 +34,13 @@ export default function App() {
 
   // Filters
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [catFilter, setCatFilter] = useState<'全部' | Category>('全部');
+  const [visibleCount, setVisibleCount] = useState(60);
+
+  useEffect(() => {
+    setVisibleCount(60);
+  }, [deferredQuery, catFilter]);
 
   // Add/Edit modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -85,7 +91,7 @@ export default function App() {
   }, []);
 
   const filteredWords = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return words.filter((w) => {
       if (catFilter !== '全部' && w.category !== catFilter) return false;
       if (!q) return true;
@@ -95,7 +101,7 @@ export default function App() {
         w.note.toLowerCase().includes(q)
       );
     });
-  }, [words, query, catFilter]);
+  }, [words, deferredQuery, catFilter]);
 
   const studyPool = useMemo(() => {
     const pool = catFilter === '全部' ? words : words.filter((w) => w.category === catFilter);
@@ -243,7 +249,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.3.1</span>
+          西语词库 <span className="app-badge">v0.3.2</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -265,7 +271,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.3.1</span>
+            <span className="app-badge">v0.3.2</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -336,32 +342,44 @@ export default function App() {
                 {configured ? '暂时没有匹配的词条，点右上角「新增」或去「导入」添加。' : '连接表格后这里会显示你的词库。'}
               </div>
             ) : (
-              <div className="word-list">
-                {filteredWords.map((w) => (
-                  <div className="word-card" key={w.id}>
-                    <div className="word-top">
-                      <div>
-                        <p className="word-es">{w.es || '（无西语）'}</p>
-                        <p className="word-zh">{w.zh || '（无中文）'}</p>
+              <>
+                <div className="word-list">
+                  {filteredWords.slice(0, visibleCount).map((w) => (
+                    <div className="word-card" key={w.id}>
+                      <div className="word-top">
+                        <div>
+                          <p className="word-es">{w.es || '（无西语）'}</p>
+                          <p className="word-zh">{w.zh || '（无中文）'}</p>
+                        </div>
+                        <span
+                          className={`cat-tag ${w.category === '口译' ? 'cat-interp' : 'cat-oral'}`}
+                        >
+                          {w.category || '口语'}
+                        </span>
                       </div>
-                      <span
-                        className={`cat-tag ${w.category === '口译' ? 'cat-interp' : 'cat-oral'}`}
-                      >
-                        {w.category || '口语'}
-                      </span>
+                      {w.note && <p className="word-note">{w.note}</p>}
+                      <div className="word-actions">
+                        <button className="icon-btn" onClick={() => openEditModal(w)}>
+                          <Edit3 size={13} /> 编辑
+                        </button>
+                        <button className="icon-btn danger" onClick={() => handleDeleteWord(w.id)}>
+                          <Trash2 size={13} /> 删除
+                        </button>
+                      </div>
                     </div>
-                    {w.note && <p className="word-note">{w.note}</p>}
-                    <div className="word-actions">
-                      <button className="icon-btn" onClick={() => openEditModal(w)}>
-                        <Edit3 size={13} /> 编辑
-                      </button>
-                      <button className="icon-btn danger" onClick={() => handleDeleteWord(w.id)}>
-                        <Trash2 size={13} /> 删除
-                      </button>
-                    </div>
+                  ))}
+                </div>
+                {filteredWords.length > visibleCount && (
+                  <div style={{ textAlign: 'center', marginTop: 18 }}>
+                    <button
+                      className="btn"
+                      onClick={() => setVisibleCount((c) => c + 60)}
+                    >
+                      加载更多（已显示 {visibleCount} / {filteredWords.length}）
+                    </button>
                   </div>
-                ))}
-              </div>
+                )}
+              </>
             )}
           </>
         )}
