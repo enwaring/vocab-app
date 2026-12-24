@@ -307,7 +307,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.4.0</span>
+          西语词库 <span className="app-badge">v0.4.1</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -329,7 +329,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.4.0</span>
+            <span className="app-badge">v0.4.1</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -358,8 +358,34 @@ export default function App() {
             </div>
           )}
 
-          {error && <div className="error-box">{error}</div>}
-          {notice && <div className="ok-box">{notice}</div>}
+          {error && (
+            <div className="error-box">
+              <span>{error}</span>
+              <button
+                type="button"
+                className="alert-close"
+                onClick={() => setError('')}
+                title="关闭"
+                aria-label="关闭"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
+          {notice && (
+            <div className="ok-box">
+              <span>{notice}</span>
+              <button
+                type="button"
+                className="alert-close"
+                onClick={() => setNotice('')}
+                title="关闭"
+                aria-label="关闭"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
 
           {tab === 'words' && (
             <>

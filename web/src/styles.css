@@ -95,24 +95,44 @@ body {
   gap: 10px;
 }
 
-.error-box {
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #991b1b;
+.error-box,
+.ok-box {
   border-radius: 12px;
   padding: 10px 14px;
   font-size: 13px;
   margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.error-box {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
 }
 
 .ok-box {
   background: #ecfdf5;
   border: 1px solid #a7f3d0;
   color: #065f46;
-  border-radius: 12px;
-  padding: 10px 14px;
-  font-size: 13px;
-  margin-bottom: 12px;
+}
+
+.alert-close {
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.65;
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.alert-close:hover {
+  opacity: 1;
 }
 
 .search-row {
