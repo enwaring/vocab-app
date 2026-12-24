@@ -32,8 +32,8 @@
 - [x] 背词页：翻转卡片、认识/模糊/不认识评分同步回表格
 - [x] 导入页：粘贴旧表格内容，支持 Tab 分列（口译）与中/西混写自动拆分（口语）预览并批量导入
 
-### v0.4.0 — 自动化发布与安卓 APK 打包（待开始）
-- [ ] 配置 GitHub Actions 自动部署网页端到 GitHub Pages
+### v0.4.0 — 自动化发布与安卓 APK 打包（进行中）
+- [x] 配置 GitHub Actions 自动部署网页端到 GitHub Pages（[.github/workflows/deploy-pages.yml](./.github/workflows/deploy-pages.yml)）
 - [ ] 接入 Capacitor 打包 Android 工程
 - [ ] 配置 GitHub Actions 自动编译并输出 APK 安装包
 
