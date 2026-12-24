@@ -66,6 +66,7 @@ export default function App() {
   });
   const [saving, setSaving] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
+  const [uploadSuccess, setUploadSuccess] = useState(false);
 
   // Lightbox preview
   const [lightboxUrl, setLightboxUrl] = useState('');
@@ -146,6 +147,7 @@ export default function App() {
 
   function openAddModal() {
     setEditingWord(null);
+    setUploadSuccess(false);
     setDraft({
       category: catFilter === '口译' ? '口译' : '口语',
       es: '',
@@ -158,6 +160,7 @@ export default function App() {
 
   function openEditModal(item: WordItem) {
     setEditingWord(item);
+    setUploadSuccess(false);
     setDraft({
       category: item.category === '口译' ? '口译' : '口语',
       es: item.es,
@@ -174,6 +177,7 @@ export default function App() {
       return;
     }
     setUploadingImg(true);
+    setUploadSuccess(false);
     setError('');
     try {
       const dataUrl = await readFileAsDataUrl(file);
@@ -183,7 +187,8 @@ export default function App() {
         fileName: file.name || `vocab_${Date.now()}.png`,
       });
       setDraft((prev) => ({ ...prev, image_url: imageUrl }));
-      setNotice('图片已上传到 Google Drive「西语词库_图片」文件夹');
+      setUploadSuccess(true);
+      setNotice('图片上传成功！已保存到 Google Drive「西语词库_图片」文件夹');
     } catch (err) {
       setError(err instanceof Error ? err.message : '图片上传失败（请确认已重新部署新版 Code.gs）');
     } finally {
@@ -307,7 +312,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.4.1</span>
+          西语词库 <span className="app-badge">v0.4.2</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -329,7 +334,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.4.1</span>
+            <span className="app-badge">v0.4.2</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -397,6 +402,7 @@ export default function App() {
                     placeholder="模糊搜索西语（忽略重音和 ñ）、中文或备注..."
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
+                    onFocus={(e) => e.currentTarget.select()}
                   />
                 </div>
               </div>
@@ -452,10 +458,20 @@ export default function App() {
                             alt={w.es || '词条配图'}
                             className="word-thumb"
                             loading="lazy"
+                            referrerPolicy="no-referrer"
                             onClick={() => setLightboxUrl(w.image_url!)}
                           />
                         )}
                         <div className="word-actions">
+                          {w.image_url && (
+                            <button
+                              className="icon-btn"
+                              onClick={() => setLightboxUrl(w.image_url!)}
+                              title="查看大图"
+                            >
+                              <ImageIcon size={13} /> 查看图片
+                            </button>
+                          )}
                           <button
                             className="icon-btn"
                             onClick={() => setRelatedTarget(w)}
@@ -523,13 +539,26 @@ export default function App() {
               ) : (
                 <>
                   <div className="flashcard" onClick={() => setFlipped((f) => !f)}>
-                    <span
-                      className={`cat-tag ${
-                        currentStudyWord.category === '口译' ? 'cat-interp' : 'cat-oral'
-                      }`}
-                    >
-                      {currentStudyWord.category || '口语'}
-                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span
+                        className={`cat-tag ${
+                          currentStudyWord.category === '口译' ? 'cat-interp' : 'cat-oral'
+                        }`}
+                      >
+                        {currentStudyWord.category || '口语'}
+                      </span>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditModal(currentStudyWord);
+                        }}
+                        title="直接编辑当前词条"
+                      >
+                        <Edit3 size={13} /> 编辑
+                      </button>
+                    </div>
                     <div className="flashcard-es">{currentStudyWord.es || '（无西语）'}</div>
                     {flipped ? (
                       <>
@@ -542,6 +571,7 @@ export default function App() {
                             src={currentStudyWord.image_url}
                             alt={currentStudyWord.es}
                             className="word-thumb"
+                            referrerPolicy="no-referrer"
                             onClick={(e) => {
                               e.stopPropagation();
                               setLightboxUrl(currentStudyWord.image_url!);
@@ -705,14 +735,33 @@ export default function App() {
                       }}
                     />
                   </label>
+                  {uploadSuccess && (
+                    <div
+                      style={{
+                        color: '#065f46',
+                        background: '#ecfdf5',
+                        border: '1px solid #a7f3d0',
+                        borderRadius: 8,
+                        padding: '6px 10px',
+                        marginTop: 8,
+                        fontSize: 12,
+                        fontWeight: 600,
+                      }}
+                    >
+                      ✓ 图片上传成功！点下方「保存」即可写入词条
+                    </div>
+                  )}
                   {draft.image_url && (
                     <div className="image-upload-preview">
-                      <img src={draft.image_url} alt="预览" />
+                      <img src={draft.image_url} alt="预览" referrerPolicy="no-referrer" />
                       <button
                         type="button"
                         className="icon-btn danger"
                         style={{ marginTop: 6 }}
-                        onClick={() => setDraft({ ...draft, image_url: '' })}
+                        onClick={() => {
+                          setUploadSuccess(false);
+                          setDraft({ ...draft, image_url: '' });
+                        }}
                       >
                         <X size={12} /> 移除图片
                       </button>
