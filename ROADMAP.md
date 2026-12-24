@@ -14,15 +14,16 @@
 
 ## 版本规划
 
-### v0.1.0 — 项目初始化（当前）
+### v0.1.0 — 项目初始化
 - [x] 创建 Antigravity Project：`背单词应用`
-- [x] 初始化 Git 仓库与 `main` 分支
+- [x] 初始化 Git 仓库与 `main` 分支，推送到公开仓库 `enwaring/vocab-app`
 - [x] 建立 `ROADMAP.md` 与 `README.md`
 
-### v0.2.0 — Google 表格结构与 Apps Script 中转接口（待开始）
-- [ ] 设计词库表与学习记录表字段（单词、音标、释义、例句、复习次数、下次复习时间等）
-- [ ] 编写 Apps Script Web App 代码（带口令校验、读取词库、更新学习进度、批量导入）
-- [ ] 在脚本属性 `PropertiesService` 中管理访问口令
+### v0.2.0 — Google 表格结构与 Apps Script 中转接口（当前）
+- [x] 设计统一主表 `words` 字段（`category` 区分 `口语` / `口译`，含西语、中文、备注、时间及预留复习字段）
+- [x] 编写 Apps Script Web App 代码 [apps-script/Code.gs](./apps-script/Code.gs)（支持连接测试、查询/搜索、新增、修改、删除、批量导入）
+- [x] 使用脚本属性 `PropertiesService` 管理访问口令 `API_KEY`
+- [x] 编写部署说明 [apps-script/README.md](./apps-script/README.md)
 
 ### v0.3.0 — Web 网页端 MVP（待开始）
 - [ ] 搭建前端项目骨架（React + TypeScript + Vite）
