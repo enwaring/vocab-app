@@ -221,9 +221,10 @@ select:focus {
   background: #fff;
 }
 
+/* Word list grid */
 .word-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr;
   gap: 10px;
 }
 
@@ -233,6 +234,8 @@ select:focus {
   border-radius: var(--radius);
   padding: 14px;
   box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
 }
 
 .word-top {
@@ -286,7 +289,8 @@ select:focus {
 .word-actions {
   display: flex;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: auto;
+  padding-top: 10px;
   justify-content: flex-end;
 }
 
@@ -312,8 +316,10 @@ select:focus {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 18px;
-  padding: 36px 22px;
-  min-height: 240px;
+  padding: 44px 24px;
+  min-height: 260px;
+  max-width: 680px;
+  margin: 0 auto 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -322,7 +328,6 @@ select:focus {
   box-shadow: var(--shadow);
   cursor: pointer;
   user-select: none;
-  margin-bottom: 16px;
 }
 
 .flashcard-es {
@@ -349,6 +354,8 @@ select:focus {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
+  max-width: 680px;
+  margin: 0 auto;
 }
 
 .rate-btn {
@@ -365,7 +372,12 @@ select:focus {
 .rate-mid { background: #f59e0b; }
 .rate-easy { background: #10b981; }
 
-/* Bottom navigation */
+/* Desktop sidebar (hidden on mobile) */
+.desktop-sidebar {
+  display: none;
+}
+
+/* Bottom navigation (mobile) */
 .bottom-nav {
   position: fixed;
   bottom: 0;
@@ -383,7 +395,6 @@ select:focus {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   width: 100%;
-  max-width: 820px;
 }
 
 .nav-item {
@@ -471,6 +482,112 @@ select:focus {
 .empty-state {
   text-align: center;
   color: var(--muted);
-  padding: 36px 16px;
+  padding: 48px 16px;
   font-size: 14px;
+}
+
+/* Desktop responsive layout */
+@media (min-width: 900px) {
+  .app-shell {
+    max-width: none;
+    margin: 0;
+    padding-bottom: 0;
+    flex-direction: row;
+    min-height: 100vh;
+  }
+
+  .desktop-sidebar {
+    display: flex;
+    flex-direction: column;
+    width: 230px;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 20px 14px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+
+  .sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 18px;
+    font-weight: 700;
+    padding: 4px 10px 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 14px;
+  }
+
+  .sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .sidebar-item {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+  }
+
+  .sidebar-item:hover {
+    background: #f3f4f6;
+    color: var(--text);
+  }
+
+  .sidebar-item.active {
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+
+  .sidebar-footer {
+    margin-top: auto;
+    padding: 12px 10px 4px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .app-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .app-header {
+    padding: 14px 28px;
+  }
+
+  .main-content {
+    padding: 24px 28px;
+    max-width: 1320px;
+    width: 100%;
+  }
+
+  .word-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .bottom-nav {
+    display: none;
+  }
+}
+
+@media (min-width: 1300px) {
+  .word-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }

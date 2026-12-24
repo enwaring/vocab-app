@@ -232,30 +232,59 @@ export default function App() {
     }
   }
 
+  const navItems: { id: Tab; label: string; icon: typeof BookOpen }[] = [
+    { id: 'words', label: '查词', icon: BookOpen },
+    { id: 'study', label: '背词', icon: Layers },
+    { id: 'import', label: '导入', icon: Upload },
+    { id: 'settings', label: '设置', icon: SettingsIcon },
+  ];
+
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <h1 className="app-title">
-          西语词库 <span className="app-badge">v0.3.0</span>
-        </h1>
-        {tab === 'words' && configured && (
-          <div style={{ display: 'flex', gap: 8 }}>
+      <aside className="desktop-sidebar">
+        <div className="sidebar-brand">
+          西语词库 <span className="app-badge">v0.3.1</span>
+        </div>
+        <nav className="sidebar-nav">
+          {navItems.map(({ id, label, icon: Icon }) => (
             <button
-              className="btn"
-              onClick={() => refreshWords()}
-              disabled={loading}
-              title="刷新"
+              key={id}
+              className={`sidebar-item ${tab === id ? 'active' : ''}`}
+              onClick={() => setTab(id)}
             >
-              <RefreshCw size={15} />
+              <Icon size={18} /> {label}
             </button>
-            <button className="btn btn-primary" onClick={openAddModal}>
-              <Plus size={15} /> 新增
-            </button>
-          </div>
-        )}
-      </header>
+          ))}
+        </nav>
+        <div className="sidebar-footer">
+          {configured ? `已同步 ${words.length} 条词汇` : '未连接 Google 表格'}
+        </div>
+      </aside>
 
-      <main className="main-content">
+      <div className="app-body">
+        <header className="app-header">
+          <h1 className="app-title">
+            {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
+            <span className="app-badge">v0.3.1</span>
+          </h1>
+          {tab === 'words' && configured && (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                className="btn"
+                onClick={() => refreshWords()}
+                disabled={loading}
+                title="刷新"
+              >
+                <RefreshCw size={15} />
+              </button>
+              <button className="btn btn-primary" onClick={openAddModal}>
+                <Plus size={15} /> 新增
+              </button>
+            </div>
+          )}
+        </header>
+
+        <main className="main-content">
         {!configured && tab !== 'settings' && (
           <div className="banner">
             <span>尚未连接 Google 表格，请先到「设置」填写接口地址和口令。</span>
@@ -507,7 +536,8 @@ export default function App() {
             </form>
           </div>
         )}
-      </main>
+        </main>
+      </div>
 
       <nav className="bottom-nav">
         <div className="bottom-nav-inner">
