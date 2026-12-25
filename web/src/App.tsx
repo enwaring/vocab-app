@@ -39,6 +39,14 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
+function formatShortDate(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 16).replace('T', ' ');
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function compressImageForOcr(file: File, maxDim = 1024, quality = 0.75): Promise<{ dataUrl: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -437,7 +445,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.5.2</span>
+          西语词库 <span className="app-badge">v0.5.3</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -459,7 +467,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.5.2</span>
+            <span className="app-badge">v0.5.3</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -524,7 +532,8 @@ export default function App() {
                   <Search size={16} className="search-icon" />
                   <input
                     type="text"
-                    placeholder="模糊搜索西语（忽略重音和 ñ）、中文或备注..."
+                    placeholder=""
+                    aria-label="搜索词库"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     onFocus={(e) => e.currentTarget.select()}
@@ -586,6 +595,14 @@ export default function App() {
                             referrerPolicy="no-referrer"
                             onClick={() => setLightboxUrl(w.image_url!)}
                           />
+                        )}
+                        {(w.created_at || w.updated_at) && (
+                          <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 8 }}>
+                            {w.created_at ? `创建 ${formatShortDate(w.created_at)}` : ''}
+                            {w.updated_at && w.updated_at !== w.created_at
+                              ? `${w.created_at ? ' · ' : ''}修改 ${formatShortDate(w.updated_at)}`
+                              : ''}
+                          </div>
                         )}
                         <div className="word-actions">
                           {w.image_url && (
