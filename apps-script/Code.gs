@@ -204,7 +204,7 @@ function doPost(e) {
       '{"es":"西语单词或短语","zh":"中文释义（保留词性如 m./f./adj./v.）","note":"补充说明或例句（没有则留空字符串）"}';
 
     const endpoint =
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=' +
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' +
       encodeURIComponent(geminiKey);
     const payload = {
       contents: [
@@ -218,10 +218,7 @@ function doPost(e) {
       generationConfig: {
         temperature: 0.1,
         maxOutputTokens: 300,
-        responseMimeType: 'application/json',
-        thinkingConfig: {
-          thinkingBudget: 0
-        }
+        responseMimeType: 'application/json'
       }
     };
 
