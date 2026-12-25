@@ -39,6 +39,38 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
+function compressImageForOcr(file: File, maxDim = 1024, quality = 0.75): Promise<{ dataUrl: string; mimeType: string }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const scale = maxDim / Math.max(width, height);
+        width = Math.round(width * scale);
+        height = Math.round(height * scale);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        readFileAsDataUrl(file).then((dataUrl) => resolve({ dataUrl, mimeType: file.type || 'image/jpeg' }), reject);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+      const dataUrl = canvas.toDataURL('image/jpeg', quality);
+      resolve({ dataUrl, mimeType: 'image/jpeg' });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      readFileAsDataUrl(file).then((dataUrl) => resolve({ dataUrl, mimeType: file.type || 'image/jpeg' }), reject);
+    };
+    img.src = url;
+  });
+}
+
 export default function App() {
   const [tab, setTab] = useState<Tab>('words');
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
@@ -73,6 +105,8 @@ export default function App() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadStage, setUploadStage] = useState('');
   const [recognizing, setRecognizing] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState(0);
+  const [ocrStage, setOcrStage] = useState('');
 
   // Lightbox preview
   const [lightboxUrl, setLightboxUrl] = useState('');
@@ -253,13 +287,23 @@ export default function App() {
       return;
     }
     setRecognizing(true);
+    setOcrProgress(15);
+    setOcrStage('正在压缩截图以加快识别…');
     setError('');
+    const timer = window.setInterval(() => {
+      setOcrProgress((p) => (p >= 90 ? p : p + 5));
+    }, 500);
     try {
-      const dataUrl = await readFileAsDataUrl(file);
-      const res = await apiOcrWord(settings, {
-        dataUrl,
-        mimeType: file.type || 'image/jpeg',
-      });
+      const compressed = await compressImageForOcr(file);
+      setOcrProgress(40);
+      setOcrStage('正在发送给 Gemini 识图…');
+      const res = await apiOcrWord(settings, compressed);
+      setOcrProgress(100);
+      setOcrStage('识别成功！已自动填入');
+      if (!res.es && !res.zh) {
+        setError('未识别出词条内容，请换一张更清晰的截图重试');
+        return;
+      }
       setDraft((prev) => ({
         ...prev,
         es: res.es || prev.es,
@@ -268,8 +312,11 @@ export default function App() {
       }));
       setNotice('已识别截图并自动填入，请核对或微调后保存');
     } catch (err) {
+      setOcrProgress(0);
+      setOcrStage('');
       setError(err instanceof Error ? err.message : '识图失败，请确认已在脚本属性配置 GEMINI_API_KEY');
     } finally {
+      window.clearInterval(timer);
       setRecognizing(false);
     }
   }
@@ -390,7 +437,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.5.0</span>
+          西语词库 <span className="app-badge">v0.5.1</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -412,7 +459,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.5.0</span>
+            <span className="app-badge">v0.5.1</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -825,6 +872,17 @@ export default function App() {
                   }}
                 />
               </label>
+              {(recognizing || ocrProgress > 0) && (
+                <div className="upload-progress">
+                  <div className="upload-progress-label">
+                    <span>{ocrStage || '正在识别…'}</span>
+                    <span>{ocrProgress}%</span>
+                  </div>
+                  <div className="progress-track">
+                    <div className="progress-bar" style={{ width: `${ocrProgress}%` }} />
+                  </div>
+                </div>
+              )}
             </div>
             <form onSubmit={handleSaveWord}>
               <div className="field">
