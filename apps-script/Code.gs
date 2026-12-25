@@ -187,6 +187,76 @@ function doPost(e) {
     });
   }
 
+  if (action === 'ocr_word') {
+    const geminiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY') || '';
+    if (!geminiKey) {
+      return jsonResponse_({ ok: false, error: '服务端未配置 GEMINI_API_KEY（请在脚本属性中设置）' });
+    }
+    const base64Data = String(body.data || '');
+    const mimeType = String(body.mimeType || 'image/jpeg');
+    if (!base64Data) {
+      return jsonResponse_({ ok: false, error: '未收到截图数据' });
+    }
+    const cleanBase64 = base64Data.indexOf(',') !== -1 ? base64Data.split(',')[1] : base64Data;
+    const prompt =
+      '这是一张西班牙语查词软件的截图（例如西语助手）。请忽略屏幕键盘和其他无关的联想词条，只提取搜索框正在查询的那个主词条及其对应的释义。' +
+      '请严格只返回一段 JSON 对象，不要包含 Markdown 代码块或任何多余文字，格式为：' +
+      '{"es":"西语单词或短语","zh":"中文释义（保留词性如 m./f./adj./v.）","note":"补充说明或例句（没有则留空字符串）"}';
+
+    const endpoint =
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' +
+      encodeURIComponent(geminiKey);
+    const payload = {
+      contents: [
+        {
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: mimeType, data: cleanBase64 } }
+          ]
+        }
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json'
+      }
+    };
+
+    try {
+      const resp = UrlFetchApp.fetch(endpoint, {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify(payload),
+        muteHttpExceptions: true
+      });
+      const code = resp.getResponseCode();
+      const rawText = resp.getContentText();
+      if (code < 200 || code >= 300) {
+        return jsonResponse_({ ok: false, error: 'Gemini 接口返回错误 (' + code + '): ' + rawText.slice(0, 200) });
+      }
+      const parsed = JSON.parse(rawText);
+      const text =
+        parsed &&
+        parsed.candidates &&
+        parsed.candidates[0] &&
+        parsed.candidates[0].content &&
+        parsed.candidates[0].content.parts &&
+        parsed.candidates[0].content.parts[0] &&
+        parsed.candidates[0].content.parts[0].text
+          ? String(parsed.candidates[0].content.parts[0].text)
+          : '';
+      const cleanedJson = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+      const result = JSON.parse(cleanedJson);
+      return jsonResponse_({
+        ok: true,
+        es: String(result.es || '').trim(),
+        zh: String(result.zh || '').trim(),
+        note: String(result.note || '').trim()
+      });
+    } catch (err) {
+      return jsonResponse_({ ok: false, error: '识图解析失败: ' + String(err) });
+    }
+  }
+
   const sheet = getOrCreateSheet_();
 
   if (action === 'add') {

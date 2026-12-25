@@ -11,6 +11,7 @@ import {
   Search,
   Settings as SettingsIcon,
   Shuffle,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import {
   apiAddWord,
   apiDeleteWord,
   apiListWords,
+  apiOcrWord,
   apiPing,
   apiUpdateWord,
   apiUploadImage,
@@ -70,6 +72,7 @@ export default function App() {
   const [uploadSuccess, setUploadSuccess] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadStage, setUploadStage] = useState('');
+  const [recognizing, setRecognizing] = useState(false);
 
   // Lightbox preview
   const [lightboxUrl, setLightboxUrl] = useState('');
@@ -244,6 +247,33 @@ export default function App() {
     }
   }
 
+  async function handleOcrFile(file: File) {
+    if (!configured) {
+      setError('请先在「设置」连接 Google 表格后再使用识图功能');
+      return;
+    }
+    setRecognizing(true);
+    setError('');
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      const res = await apiOcrWord(settings, {
+        dataUrl,
+        mimeType: file.type || 'image/jpeg',
+      });
+      setDraft((prev) => ({
+        ...prev,
+        es: res.es || prev.es,
+        zh: res.zh || prev.zh,
+        note: res.note || prev.note,
+      }));
+      setNotice('已识别截图并自动填入，请核对或微调后保存');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '识图失败，请确认已在脚本属性配置 GEMINI_API_KEY');
+    } finally {
+      setRecognizing(false);
+    }
+  }
+
   function handleModalPaste(e: React.ClipboardEvent) {
     const items = e.clipboardData?.items;
     if (!items) return;
@@ -360,7 +390,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.4.5</span>
+          西语词库 <span className="app-badge">v0.5.0</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -382,7 +412,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.4.5</span>
+            <span className="app-badge">v0.5.0</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -769,6 +799,33 @@ export default function App() {
         <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} onPaste={handleModalPaste}>
             <h3>{editingWord ? '编辑词条' : '新增词条'}</h3>
+            <div style={{ marginBottom: 12 }}>
+              <label
+                className="btn"
+                style={{
+                  width: '100%',
+                  borderColor: 'var(--primary)',
+                  color: 'var(--primary)',
+                  background: '#f0fdfa',
+                  cursor: recognizing ? 'not-allowed' : 'pointer',
+                  opacity: recognizing ? 0.65 : 1,
+                }}
+              >
+                <Sparkles size={15} />
+                {recognizing ? 'AI 正在识别查词截图…' : '从查词截图自动识别填入（Gemini）'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  disabled={recognizing}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleOcrFile(file);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
             <form onSubmit={handleSaveWord}>
               <div className="field">
                 <label>分类</label>

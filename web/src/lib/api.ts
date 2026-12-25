@@ -84,3 +84,19 @@ export async function apiUploadImage(
   if (!data.imageUrl) throw new Error('服务端未返回图片地址');
   return data.imageUrl;
 }
+
+export async function apiOcrWord(
+  settings: AppSettings,
+  file: { dataUrl: string; mimeType: string },
+): Promise<{ es: string; zh: string; note: string }> {
+  const data = (await postJson(settings, {
+    action: 'ocr_word',
+    data: file.dataUrl,
+    mimeType: file.mimeType,
+  })) as ApiResponse & { es?: string; zh?: string; note?: string };
+  return {
+    es: data.es || '',
+    zh: data.zh || '',
+    note: data.note || '',
+  };
+}
