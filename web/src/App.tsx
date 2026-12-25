@@ -108,6 +108,7 @@ export default function App() {
     image_url: '',
   });
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [uploadingImg, setUploadingImg] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -379,12 +380,15 @@ export default function App() {
   async function handleDeleteWord(id: string) {
     if (!confirm('确定删除这条词汇吗？')) return;
     setError('');
+    setDeletingId(id);
     try {
       await apiDeleteWord(settings, id);
       setWords((prev) => prev.filter((w) => w.id !== id));
       setNotice('已删除');
     } catch (err) {
       setError(err instanceof Error ? err.message : '删除失败');
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -450,7 +454,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.5.5</span>
+          西语词库 <span className="app-badge">v0.5.6</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -472,7 +476,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.5.5</span>
+            <span className="app-badge">v0.5.6</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -576,7 +580,10 @@ export default function App() {
                 <>
                   <div className="word-list">
                     {filteredWords.slice(0, visibleCount).map((w) => (
-                      <div className="word-card" key={w.id}>
+                      <div
+                        className={`word-card ${deletingId === w.id ? 'deleting' : ''}`}
+                        key={w.id}
+                      >
                         <div className="word-top">
                           <div>
                             <p className="word-es">{w.es || '（无西语）'}</p>
@@ -637,9 +644,10 @@ export default function App() {
                           </button>
                           <button
                             className="icon-btn danger"
+                            disabled={deletingId === w.id}
                             onClick={() => handleDeleteWord(w.id)}
                           >
-                            <Trash2 size={13} /> 删除
+                            <Trash2 size={13} /> {deletingId === w.id ? '删除中…' : '删除'}
                           </button>
                         </div>
                       </div>

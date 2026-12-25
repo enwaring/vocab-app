@@ -747,3 +747,11 @@ select:focus {
   border-radius: 999px;
   transition: width 0.25s ease;
 }
+
+/* Delete fade-out transition */
+.word-card.deleting {
+  opacity: 0.4;
+  transform: scale(0.98);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  pointer-events: none;
+}
