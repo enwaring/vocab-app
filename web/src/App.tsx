@@ -325,7 +325,7 @@ export default function App() {
         ...prev,
         es: res.es || prev.es,
         zh: res.zh || prev.zh,
-        note: res.note || prev.note,
+        // Never overwrite note — reserved strictly for manual input
       }));
       setNotice('已识别截图并自动填入，请核对或微调后保存');
     } catch (err) {
@@ -457,7 +457,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.5.7</span>
+          西语词库 <span className="app-badge">v0.5.8</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -479,7 +479,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.5.7</span>
+            <span className="app-badge">v0.5.8</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
