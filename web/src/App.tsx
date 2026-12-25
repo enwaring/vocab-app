@@ -142,7 +142,8 @@ export default function App() {
     setError('');
     try {
       const list = await apiListWords(targetSettings);
-      setWords(list);
+      // Show newest entries (appended at the bottom of the sheet) at the top
+      setWords([...list].reverse());
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载词库失败');
     } finally {
@@ -449,7 +450,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.5.4</span>
+          西语词库 <span className="app-badge">v0.5.5</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -471,7 +472,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.5.4</span>
+            <span className="app-badge">v0.5.5</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -600,14 +601,20 @@ export default function App() {
                             onClick={() => setLightboxUrl(w.image_url!)}
                           />
                         )}
-                        {(w.created_at || w.updated_at) && (
-                          <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 8 }}>
-                            {w.created_at ? `创建 ${formatShortDate(w.created_at)}` : ''}
-                            {w.updated_at && w.updated_at !== w.created_at
-                              ? `${w.created_at ? ' · ' : ''}修改 ${formatShortDate(w.updated_at)}`
-                              : ''}
-                          </div>
-                        )}
+                        {(() => {
+                          const isLegacyImport = w.created_at?.startsWith('2026-12-24T22:53:53');
+                          const showCreated = Boolean(w.created_at && !isLegacyImport);
+                          const showUpdated = Boolean(w.updated_at && w.updated_at !== w.created_at);
+                          if (!showCreated && !showUpdated) return null;
+                          return (
+                            <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 8 }}>
+                              {showCreated ? `创建 ${formatShortDate(w.created_at)}` : ''}
+                              {showUpdated
+                                ? `${showCreated ? ' · ' : ''}修改 ${formatShortDate(w.updated_at)}`
+                                : ''}
+                            </div>
+                          );
+                        })()}
                         <div className="word-actions">
                           {w.image_url && (
                             <button
