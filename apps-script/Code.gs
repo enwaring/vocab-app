@@ -214,12 +214,7 @@ function doPost(e) {
             { inline_data: { mime_type: mimeType, data: cleanBase64 } }
           ]
         }
-      ],
-      generationConfig: {
-        temperature: 0.1,
-        maxOutputTokens: 300,
-        responseMimeType: 'application/json'
-      }
+      ]
     };
 
     try {
