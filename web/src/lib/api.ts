@@ -120,3 +120,37 @@ export async function apiOcrWord(
     window.clearTimeout(timeoutId);
   }
 }
+
+export async function apiParseGeminiText(
+  settings: AppSettings,
+  text: string,
+): Promise<{ es: string; zh: string }> {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch(normalizeUrl(settings.apiUrl), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        action: 'parse_gemini_text',
+        text,
+        key: settings.apiKey.trim(),
+      }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as ApiResponse & { es?: string; zh?: string };
+    if (!data.ok) throw new Error(data.error || '文本提取失败');
+    return {
+      es: data.es || '',
+      zh: data.zh || '',
+    };
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('提取请求超时（超过 20 秒），请稍后重试');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}

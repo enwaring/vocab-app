@@ -253,6 +253,69 @@ function doPost(e) {
     }
   }
 
+  if (action === 'parse_gemini_text') {
+    const geminiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY') || '';
+    if (!geminiKey) {
+      return jsonResponse_({ ok: false, error: '服务端未配置 GEMINI_API_KEY（请在脚本属性中设置）' });
+    }
+    const rawInput = String(body.text || '').trim();
+    if (!rawInput) {
+      return jsonResponse_({ ok: false, error: '未收到文本内容' });
+    }
+    const prompt =
+      '以下是一段来自 Gemini 的西班牙语词汇/表达解答文本。请从中提炼出最核心、简洁的词条信息（去除寒暄、废话、Markdown 星号和多余排版）。' +
+      '请严格只返回一段 JSON 对象，不要包含 Markdown 代码块或任何多余文字，格式为：' +
+      '{"es":"核心西班牙语单词或表达","zh":"简洁准确的中文释义（可保留词性或智利当地用法要点）"}\n\n' +
+      rawInput;
+
+    const endpoint =
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' +
+      encodeURIComponent(geminiKey);
+    const payload = {
+      contents: [
+        {
+          parts: [
+            { text: prompt }
+          ]
+        }
+      ]
+    };
+
+    try {
+      const resp = UrlFetchApp.fetch(endpoint, {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify(payload),
+        muteHttpExceptions: true
+      });
+      const code = resp.getResponseCode();
+      const rawText = resp.getContentText();
+      if (code < 200 || code >= 300) {
+        return jsonResponse_({ ok: false, error: 'Gemini 接口返回错误 (' + code + '): ' + rawText.slice(0, 200) });
+      }
+      const parsed = JSON.parse(rawText);
+      const text =
+        parsed &&
+        parsed.candidates &&
+        parsed.candidates[0] &&
+        parsed.candidates[0].content &&
+        parsed.candidates[0].content.parts &&
+        parsed.candidates[0].content.parts[0] &&
+        parsed.candidates[0].content.parts[0].text
+          ? String(parsed.candidates[0].content.parts[0].text)
+          : '';
+      const cleanedJson = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+      const result = JSON.parse(cleanedJson);
+      return jsonResponse_({
+        ok: true,
+        es: String(result.es || '').trim(),
+        zh: String(result.zh || '').trim()
+      });
+    } catch (err) {
+      return jsonResponse_({ ok: false, error: '文本提取失败: ' + String(err) });
+    }
+  }
+
   const sheet = getOrCreateSheet_();
 
   if (action === 'add') {

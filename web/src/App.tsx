@@ -20,6 +20,7 @@ import {
   apiDeleteWord,
   apiListWords,
   apiOcrWord,
+  apiParseGeminiText,
   apiPing,
   apiUpdateWord,
   apiUploadImage,
@@ -116,6 +117,8 @@ export default function App() {
   const [recognizing, setRecognizing] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [ocrStage, setOcrStage] = useState('');
+  const [geminiText, setGeminiText] = useState('');
+  const [parsingText, setParsingText] = useState(false);
 
   // Lightbox preview
   const [lightboxUrl, setLightboxUrl] = useState('');
@@ -207,6 +210,8 @@ export default function App() {
     setUploadStage('');
     setOcrProgress(0);
     setOcrStage('');
+    setGeminiText('');
+    setParsingText(false);
     setDraft({
       category: catFilter === '口译' ? '口译' : '口语',
       es: '',
@@ -224,6 +229,8 @@ export default function App() {
     setUploadStage('');
     setOcrProgress(0);
     setOcrStage('');
+    setGeminiText('');
+    setParsingText(false);
     setDraft({
       category: item.category === '口译' ? '口译' : '口语',
       es: item.es,
@@ -335,6 +342,39 @@ export default function App() {
     } finally {
       window.clearInterval(timer);
       setRecognizing(false);
+    }
+  }
+
+  async function handleParseGeminiText() {
+    const content = geminiText.trim();
+    if (!configured) {
+      setError('请先在「设置」连接 Google 表格后再使用提取功能');
+      return;
+    }
+    if (!content) {
+      setError('请先粘贴 Gemini 的回答内容');
+      return;
+    }
+    setParsingText(true);
+    setError('');
+    try {
+      const res = await apiParseGeminiText(settings, content);
+      if (!res.es && !res.zh) {
+        setError('未能提取出有效词条，请检查文本内容');
+        return;
+      }
+      setDraft((prev) => ({
+        ...prev,
+        es: res.es || prev.es,
+        zh: res.zh || prev.zh,
+        // Never overwrite note — reserved strictly for manual input
+      }));
+      setGeminiText('');
+      setNotice('已从 Gemini 回答中整理填入西语和中文，备注留给你手动填写');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '提取失败，请确认已更新并部署最新 Code.gs');
+    } finally {
+      setParsingText(false);
     }
   }
 
@@ -457,7 +497,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.5.8</span>
+          西语词库 <span className="app-badge">v0.5.9</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -479,7 +519,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.5.8</span>
+            <span className="app-badge">v0.5.9</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -921,6 +961,33 @@ export default function App() {
                     <div className="progress-bar" style={{ width: `${ocrProgress}%` }} />
                   </div>
                 </div>
+              )}
+            </div>
+            <div style={{ marginBottom: 12 }}>
+              <textarea
+                rows={2}
+                placeholder="或直接粘贴 Gemini 的回答文本，点下方按钮自动提炼西语和中文"
+                value={geminiText}
+                onChange={(e) => setGeminiText(e.target.value)}
+                style={{ fontSize: 13 }}
+              />
+              {geminiText.trim() && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={parsingText}
+                  onClick={handleParseGeminiText}
+                  style={{
+                    width: '100%',
+                    marginTop: 6,
+                    borderColor: 'var(--primary)',
+                    color: 'var(--primary)',
+                    background: '#f0fdfa',
+                  }}
+                >
+                  <Sparkles size={14} />
+                  {parsingText ? '正在提炼整理…' : '从 Gemini 回答自动提取西语和中文'}
+                </button>
               )}
             </div>
             <form onSubmit={handleSaveWord}>
