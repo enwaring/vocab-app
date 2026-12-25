@@ -89,14 +89,34 @@ export async function apiOcrWord(
   settings: AppSettings,
   file: { dataUrl: string; mimeType: string },
 ): Promise<{ es: string; zh: string; note: string }> {
-  const data = (await postJson(settings, {
-    action: 'ocr_word',
-    data: file.dataUrl,
-    mimeType: file.mimeType,
-  })) as ApiResponse & { es?: string; zh?: string; note?: string };
-  return {
-    es: data.es || '',
-    zh: data.zh || '',
-    note: data.note || '',
-  };
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch(normalizeUrl(settings.apiUrl), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        action: 'ocr_word',
+        data: file.dataUrl,
+        mimeType: file.mimeType,
+        key: settings.apiKey.trim(),
+      }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as ApiResponse & { es?: string; zh?: string; note?: string };
+    if (!data.ok) throw new Error(data.error || '识图请求失败');
+    return {
+      es: data.es || '',
+      zh: data.zh || '',
+      note: data.note || '',
+    };
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('识图请求超时（超过 20 秒），请检查网络或确认 Apps Script 是否部署正常');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
 }
