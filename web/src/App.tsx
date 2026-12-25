@@ -143,8 +143,11 @@ export default function App() {
     setError('');
     try {
       const list = await apiListWords(targetSettings);
-      // Show newest entries (appended at the bottom of the sheet) at the top
-      setWords([...list].reverse());
+      const isLegacy = (w: WordItem) => Boolean(w.created_at?.startsWith('2026-12-24T22:53:53'));
+      // Newly added words stay at the top (newest first); legacy imported batch keeps original order
+      const newer = list.filter((w) => !isLegacy(w)).reverse();
+      const legacy = list.filter((w) => isLegacy(w));
+      setWords([...newer, ...legacy]);
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载词库失败');
     } finally {
@@ -454,7 +457,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.5.6</span>
+          西语词库 <span className="app-badge">v0.5.7</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -476,7 +479,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.5.6</span>
+            <span className="app-badge">v0.5.7</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
