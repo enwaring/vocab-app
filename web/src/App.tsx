@@ -81,6 +81,7 @@ export default function App() {
   const [studyMode, setStudyMode] = useState<'review' | 'browse'>('review');
   const [shuffleMode, setShuffleMode] = useState(true);
   const [studyIndex, setStudyIndex] = useState(0);
+  const [studyHistory, setStudyHistory] = useState<number[]>([]);
   const [flipped, setFlipped] = useState(false);
 
   // Settings form state
@@ -359,7 +360,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.4.4</span>
+          西语词库 <span className="app-badge">v0.4.5</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -381,7 +382,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.4.4</span>
+            <span className="app-badge">v0.4.5</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -644,9 +645,16 @@ export default function App() {
                       <button
                         className="btn"
                         style={{ flex: 1 }}
+                        disabled={shuffleMode && studyHistory.length === 0}
                         onClick={() => {
                           setFlipped(false);
-                          setStudyIndex((i) => (i - 1 + studyPool.length) % studyPool.length);
+                          if (studyHistory.length > 0) {
+                            const prevIdx = studyHistory[studyHistory.length - 1];
+                            setStudyHistory((h) => h.slice(0, -1));
+                            setStudyIndex(prevIdx);
+                          } else {
+                            setStudyIndex((i) => (i - 1 + studyPool.length) % studyPool.length);
+                          }
                         }}
                       >
                         上一张
@@ -656,6 +664,7 @@ export default function App() {
                         style={{ flex: 1 }}
                         onClick={() => {
                           setFlipped(false);
+                          setStudyHistory((h) => [...h, studyIndex]);
                           setStudyIndex(pickNextStudyIndex());
                         }}
                       >
