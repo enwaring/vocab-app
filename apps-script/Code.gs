@@ -217,7 +217,11 @@ function doPost(e) {
       ],
       generationConfig: {
         temperature: 0.1,
-        responseMimeType: 'application/json'
+        maxOutputTokens: 300,
+        responseMimeType: 'application/json',
+        thinkingConfig: {
+          thinkingBudget: 0
+        }
       }
     };
 
