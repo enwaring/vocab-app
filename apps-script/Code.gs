@@ -244,3 +244,12 @@ function doPost(e) {
 
   return jsonResponse_({ ok: false, error: '未知操作: ' + action });
 }
+
+/**
+ * 首次授权辅助函数：在顶部下拉框选择 initDrive 并点「运行」，
+ * 用于提前触发 Google Drive 权限授权并创建「西语词库_图片」文件夹。
+ */
+function initDrive() {
+  const folder = getOrCreateImageFolder_();
+  Logger.log('已就绪，图片文件夹：' + folder.getName());
+}
