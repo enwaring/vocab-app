@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  Clipboard,
   Edit3,
   Image as ImageIcon,
   Layers,
@@ -67,6 +68,8 @@ export default function App() {
   const [saving, setSaving] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadStage, setUploadStage] = useState('');
 
   // Lightbox preview
   const [lightboxUrl, setLightboxUrl] = useState('');
@@ -149,6 +152,8 @@ export default function App() {
   function openAddModal() {
     setEditingWord(null);
     setUploadSuccess(false);
+    setUploadProgress(0);
+    setUploadStage('');
     setDraft({
       category: catFilter === '口译' ? '口译' : '口语',
       es: '',
@@ -162,6 +167,8 @@ export default function App() {
   function openEditModal(item: WordItem) {
     setEditingWord(item);
     setUploadSuccess(false);
+    setUploadProgress(0);
+    setUploadStage('');
     setDraft({
       category: item.category === '口译' ? '口译' : '口语',
       es: item.es,
@@ -179,21 +186,60 @@ export default function App() {
     }
     setUploadingImg(true);
     setUploadSuccess(false);
+    setUploadProgress(15);
+    setUploadStage('正在读取图片…');
     setError('');
+    const timer = window.setInterval(() => {
+      setUploadProgress((p) => {
+        if (p >= 88) return p;
+        return p + 6;
+      });
+    }, 350);
     try {
       const dataUrl = await readFileAsDataUrl(file);
+      setUploadProgress(35);
+      setUploadStage('正在上传到 Google Drive…');
       const imageUrl = await apiUploadImage(settings, {
         dataUrl,
         mimeType: file.type || 'image/jpeg',
         fileName: file.name || `vocab_${Date.now()}.png`,
       });
+      setUploadProgress(100);
+      setUploadStage('上传完成！');
       setDraft((prev) => ({ ...prev, image_url: imageUrl }));
       setUploadSuccess(true);
       setNotice('图片上传成功！已保存到 Google Drive「西语词库_图片」文件夹');
     } catch (err) {
+      setUploadProgress(0);
+      setUploadStage('');
       setError(err instanceof Error ? err.message : '图片上传失败（请确认已重新部署新版 Code.gs）');
     } finally {
+      window.clearInterval(timer);
       setUploadingImg(false);
+    }
+  }
+
+  async function handlePasteButtonClick() {
+    if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+      setError('当前浏览器不支持按钮读取剪贴板，请直接按 Ctrl+V 粘贴或点「从文件夹上传」');
+      return;
+    }
+    setError('');
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const imgType = item.types.find((t) => t.startsWith('image/'));
+        if (imgType) {
+          const blob = await item.getType(imgType);
+          const ext = imgType.split('/')[1] || 'png';
+          const file = new File([blob], `clipboard_${Date.now()}.${ext}`, { type: imgType });
+          await handleImageFile(file);
+          return;
+        }
+      }
+      setError('剪贴板里没有找到图片，请先截图或复制图片后再点一次');
+    } catch {
+      setError('无法读取剪贴板（请允许浏览器剪贴板权限，或直接按 Ctrl+V 粘贴）');
     }
   }
 
@@ -313,7 +359,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.4.3</span>
+          西语词库 <span className="app-badge">v0.4.4</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -335,7 +381,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.4.3</span>
+            <span className="app-badge">v0.4.4</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -753,23 +799,49 @@ export default function App() {
                 />
               </div>
               <div className="field">
-                <label>配图（选填，支持直接 Ctrl+V 粘贴截图或上传）</label>
+                <label>配图（选填，也支持直接按 Ctrl+V 粘贴截图）</label>
                 <div className="image-upload-box">
-                  <label style={{ cursor: 'pointer', color: 'var(--primary)', fontWeight: 600 }}>
-                    <ImageIcon size={15} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                    {uploadingImg ? '正在上传到 Google Drive…' : '选择图片上传（或直接粘贴）'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      style={{ display: 'none' }}
+                  <div className="upload-actions">
+                    <button
+                      type="button"
+                      className="btn"
                       disabled={uploadingImg}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) handleImageFile(file);
-                        e.target.value = '';
+                      onClick={handlePasteButtonClick}
+                    >
+                      <Clipboard size={15} /> 从剪贴板粘贴
+                    </button>
+                    <label
+                      className="btn btn-primary"
+                      style={{
+                        cursor: uploadingImg ? 'not-allowed' : 'pointer',
+                        opacity: uploadingImg ? 0.55 : 1,
                       }}
-                    />
-                  </label>
+                    >
+                      <ImageIcon size={15} /> 从文件夹上传
+                      <input
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        disabled={uploadingImg}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleImageFile(file);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {(uploadingImg || (uploadProgress > 0 && uploadProgress < 100)) && (
+                    <div className="upload-progress">
+                      <div className="upload-progress-label">
+                        <span>{uploadStage || '正在上传…'}</span>
+                        <span>{uploadProgress}%</span>
+                      </div>
+                      <div className="progress-track">
+                        <div className="progress-bar" style={{ width: `${uploadProgress}%` }} />
+                      </div>
+                    </div>
+                  )}
                   {uploadSuccess && (
                     <div
                       style={{
@@ -778,7 +850,7 @@ export default function App() {
                         border: '1px solid #a7f3d0',
                         borderRadius: 8,
                         padding: '6px 10px',
-                        marginTop: 8,
+                        marginTop: 10,
                         fontSize: 12,
                         fontWeight: 600,
                       }}
