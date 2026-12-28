@@ -428,23 +428,61 @@ export default function App() {
       setError('西语和中文不能同时为空');
       return;
     }
-    setSaving(true);
+    const payload: DraftWord = {
+      category: draft.category,
+      es: draft.es.trim(),
+      zh: draft.zh.trim(),
+      note: draft.note.trim(),
+      image_url: draft.image_url || '',
+    };
+    const nowIso = new Date().toISOString();
+    const targetEdit = editingWord;
+
     setError('');
-    try {
-      if (editingWord) {
-        const updated = await apiUpdateWord(settings, editingWord.id, draft);
+    setModalOpen(false);
+    setSaving(false);
+
+    if (targetEdit) {
+      const optimistic: WordItem = {
+        ...targetEdit,
+        ...payload,
+        updated_at: nowIso,
+      };
+      setWords((prev) => prev.map((w) => (w.id === targetEdit.id ? optimistic : w)));
+      setNotice('已保存，正在后台同步到 Google 表格…');
+      try {
+        const updated = await apiUpdateWord(settings, targetEdit.id, payload);
         setWords((prev) => prev.map((w) => (w.id === updated.id ? updated : w)));
-        setNotice('已更新词条');
-      } else {
-        const added = await apiAddWord(settings, draft);
-        setWords((prev) => [added, ...prev]);
-        setNotice('已新增词条并同步到 Google 表格');
+        setNotice('已更新词条并同步');
+      } catch (err) {
+        setWords((prev) => prev.map((w) => (w.id === targetEdit.id ? targetEdit : w)));
+        setError(err instanceof Error ? `后台同步失败：${err.message}` : '后台同步失败');
       }
-      setModalOpen(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '保存失败');
-    } finally {
-      setSaving(false);
+    } else {
+      const tempId = `temp_${Date.now()}`;
+      const optimistic: WordItem = {
+        id: tempId,
+        category: payload.category,
+        es: payload.es,
+        zh: payload.zh,
+        note: payload.note,
+        image_url: payload.image_url,
+        created_at: nowIso,
+        updated_at: nowIso,
+        mastery: '0',
+        review_count: '0',
+        next_review: '',
+      };
+      setWords((prev) => [optimistic, ...prev]);
+      setNotice('已新增，正在后台同步到 Google 表格…');
+      try {
+        const added = await apiAddWord(settings, payload);
+        setWords((prev) => prev.map((w) => (w.id === tempId ? added : w)));
+        setNotice('已新增词条并同步到 Google 表格');
+      } catch (err) {
+        setWords((prev) => prev.filter((w) => w.id !== tempId));
+        setError(err instanceof Error ? `后台同步失败：${err.message}` : '后台同步失败');
+      }
     }
   }
 
@@ -525,7 +563,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.6.1</span>
+          西语词库 <span className="app-badge">v0.6.2</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -547,7 +585,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.6.1</span>
+            <span className="app-badge">v0.6.2</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
