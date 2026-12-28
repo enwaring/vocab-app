@@ -88,7 +88,7 @@ export async function apiUploadImage(
 export async function apiOcrWord(
   settings: AppSettings,
   file: { dataUrl: string; mimeType: string },
-): Promise<{ es: string; zh: string; note: string }> {
+): Promise<{ es: string; zh: string; note: string; category?: '口语' | '口译' }> {
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 20000);
   try {
@@ -104,12 +104,18 @@ export async function apiOcrWord(
       }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = (await res.json()) as ApiResponse & { es?: string; zh?: string; note?: string };
+    const data = (await res.json()) as ApiResponse & {
+      es?: string;
+      zh?: string;
+      note?: string;
+      category?: string;
+    };
     if (!data.ok) throw new Error(data.error || '识图请求失败');
     return {
       es: data.es || '',
       zh: data.zh || '',
       note: data.note || '',
+      category: data.category === '口译' ? '口译' : data.category === '口语' ? '口语' : undefined,
     };
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {
@@ -124,7 +130,7 @@ export async function apiOcrWord(
 export async function apiParseGeminiText(
   settings: AppSettings,
   text: string,
-): Promise<{ es: string; zh: string }> {
+): Promise<{ es: string; zh: string; category?: '口语' | '口译' }> {
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), 20000);
   try {
@@ -139,11 +145,16 @@ export async function apiParseGeminiText(
       }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = (await res.json()) as ApiResponse & { es?: string; zh?: string };
+    const data = (await res.json()) as ApiResponse & {
+      es?: string;
+      zh?: string;
+      category?: string;
+    };
     if (!data.ok) throw new Error(data.error || '文本提取失败');
     return {
       es: data.es || '',
       zh: data.zh || '',
+      category: data.category === '口译' ? '口译' : data.category === '口语' ? '口语' : undefined,
     };
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {

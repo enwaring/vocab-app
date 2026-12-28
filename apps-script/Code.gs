@@ -199,9 +199,10 @@ function doPost(e) {
     }
     const cleanBase64 = base64Data.indexOf(',') !== -1 ? base64Data.split(',')[1] : base64Data;
     const prompt =
-      '这是一张西班牙语查词软件的截图（例如西语助手）。请忽略屏幕键盘和其他无关的联想词条，只提取搜索框正在查询的那个主词条及其对应的释义。' +
+      '这是一张西班牙语查词软件的截图（例如西语助手）。请忽略屏幕键盘和其他无关的联想词条，只提取搜索框正在查询的那个主词条及其对应的释义，并判断它更适合放进哪个分类：' +
+      '“口译”（工程、建筑、医疗、法律、商务、项目、正式专业术语）或“口语”（日常生活对话、俚语、智利口语、常用生活表达）。' +
       '请严格只返回一段 JSON 对象，不要包含 Markdown 代码块或任何多余文字，格式为：' +
-      '{"es":"西语单词或短语","zh":"中文释义（保留词性如 m./f./adj./v.）","note":"补充说明或例句（没有则留空字符串）"}';
+      '{"es":"西语单词或短语","zh":"中文释义（保留词性如 m./f./adj./v.）","category":"口语或口译"}';
 
     const endpoint =
       'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' +
@@ -242,11 +243,12 @@ function doPost(e) {
           : '';
       const cleanedJson = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
       const result = JSON.parse(cleanedJson);
+      const cat = String(result.category || '').trim() === '口译' ? '口译' : '口语';
       return jsonResponse_({
         ok: true,
         es: String(result.es || '').trim(),
         zh: String(result.zh || '').trim(),
-        note: String(result.note || '').trim()
+        category: cat
       });
     } catch (err) {
       return jsonResponse_({ ok: false, error: '识图解析失败: ' + String(err) });
@@ -263,9 +265,10 @@ function doPost(e) {
       return jsonResponse_({ ok: false, error: '未收到文本内容' });
     }
     const prompt =
-      '以下是一段来自 Gemini 的西班牙语词汇/表达解答文本。请从中提炼出最核心、简洁的词条信息（去除寒暄、废话、Markdown 星号和多余排版）。' +
+      '以下是一段来自 Gemini 的西班牙语词汇/表达解答文本。请从中提炼出最核心、简洁的词条信息（去除寒暄、废话、Markdown 星号和多余排版），并判断它更适合放进哪个分类：' +
+      '“口译”（工程、建筑、医疗、法律、商务、项目、正式专业术语）或“口语”（日常生活对话、俚语、智利口语、常用生活表达）。' +
       '请严格只返回一段 JSON 对象，不要包含 Markdown 代码块或任何多余文字，格式为：' +
-      '{"es":"核心西班牙语单词或表达","zh":"简洁准确的中文释义（可保留词性或智利当地用法要点）"}\n\n' +
+      '{"es":"核心西班牙语单词或表达","zh":"简洁准确的中文释义（可保留词性或智利当地用法要点）","category":"口语或口译"}\n\n' +
       rawInput;
 
     const endpoint =
@@ -306,10 +309,12 @@ function doPost(e) {
           : '';
       const cleanedJson = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
       const result = JSON.parse(cleanedJson);
+      const cat = String(result.category || '').trim() === '口译' ? '口译' : '口语';
       return jsonResponse_({
         ok: true,
         es: String(result.es || '').trim(),
-        zh: String(result.zh || '').trim()
+        zh: String(result.zh || '').trim(),
+        category: cat
       });
     } catch (err) {
       return jsonResponse_({ ok: false, error: '文本提取失败: ' + String(err) });

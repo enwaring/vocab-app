@@ -332,9 +332,14 @@ export default function App() {
         ...prev,
         es: res.es || prev.es,
         zh: res.zh || prev.zh,
+        category: res.category || prev.category,
         // Never overwrite note — reserved strictly for manual input
       }));
-      setNotice('已识别截图并自动填入，请核对或微调后保存');
+      setNotice(
+        res.category
+          ? `已识别截图并自动填入（AI 建议分类：${res.category}），请核对或微调后保存`
+          : '已识别截图并自动填入，请核对或微调后保存',
+      );
     } catch (err) {
       setOcrProgress(0);
       setOcrStage('');
@@ -367,10 +372,15 @@ export default function App() {
         ...prev,
         es: res.es || prev.es,
         zh: res.zh || prev.zh,
+        category: res.category || prev.category,
         // Never overwrite note — reserved strictly for manual input
       }));
       setGeminiText('');
-      setNotice('已从 Gemini 回答中整理填入西语和中文，备注留给你手动填写');
+      setNotice(
+        res.category
+          ? `已从 Gemini 回答中整理填入（AI 建议分类：${res.category}），备注留给你手动填写`
+          : '已从 Gemini 回答中整理填入西语和中文，备注留给你手动填写',
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : '提取失败，请确认已更新并部署最新 Code.gs');
     } finally {
@@ -497,7 +507,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.5.9</span>
+          西语词库 <span className="app-badge">v0.6.0</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -519,7 +529,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.5.9</span>
+            <span className="app-badge">v0.6.0</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
