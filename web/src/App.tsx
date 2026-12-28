@@ -26,7 +26,13 @@ import {
   apiUploadImage,
 } from './lib/api';
 import { normalizeText } from './lib/normalize';
-import { hasValidSettings, loadSettings, saveSettings } from './lib/storage';
+import {
+  hasValidSettings,
+  loadCachedWords,
+  loadSettings,
+  saveCachedWords,
+  saveSettings,
+} from './lib/storage';
 import { AppSettings, Category, DraftWord, WordItem } from './types';
 
 type Tab = 'words' | 'study' | 'settings';
@@ -83,7 +89,9 @@ function compressImageForOcr(file: File, maxDim = 1024, quality = 0.75): Promise
 export default function App() {
   const [tab, setTab] = useState<Tab>('words');
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
-  const [words, setWords] = useState<WordItem[]>([]);
+  const [words, setWords] = useState<WordItem[]>(() =>
+    hasValidSettings(loadSettings()) ? loadCachedWords() : [],
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -140,9 +148,9 @@ export default function App() {
 
   const configured = hasValidSettings(settings);
 
-  async function refreshWords(targetSettings = settings) {
+  async function refreshWords(targetSettings = settings, silent = false) {
     if (!hasValidSettings(targetSettings)) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError('');
     try {
       const list = await apiListWords(targetSettings);
@@ -150,17 +158,27 @@ export default function App() {
       // Newly added words stay at the top (newest first); legacy imported batch keeps original order
       const newer = list.filter((w) => !isLegacy(w)).reverse();
       const legacy = list.filter((w) => isLegacy(w));
-      setWords([...newer, ...legacy]);
+      const merged = [...newer, ...legacy];
+      setWords(merged);
+      saveCachedWords(merged);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '加载词库失败');
+      if (!silent) {
+        setError(err instanceof Error ? err.message : '加载词库失败');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
   useEffect(() => {
+    if (configured && words.length > 0) {
+      saveCachedWords(words);
+    }
+  }, [configured, words]);
+
+  useEffect(() => {
     if (configured) {
-      refreshWords(settings);
+      refreshWords(settings, words.length > 0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -507,7 +525,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.6.0</span>
+          西语词库 <span className="app-badge">v0.6.1</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -529,7 +547,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.6.0</span>
+            <span className="app-badge">v0.6.1</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
