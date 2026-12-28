@@ -563,7 +563,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.6.5</span>
+          西语词库 <span className="app-badge">v0.6.6</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -585,7 +585,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.6.5</span>
+            <span className="app-badge">v0.6.6</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
