@@ -122,6 +122,40 @@ function findRowIndexById_(sheet, id) {
   return -1;
 }
 
+function callGeminiWithFallback_(payload) {
+  const props = PropertiesService.getScriptProperties();
+  const primaryKey = props.getProperty('GEMINI_API_KEY') || '';
+  const backupKey = props.getProperty('GEMINI_API_KEY_BACKUP') || '';
+  const keys = [primaryKey, backupKey].filter(Boolean);
+  if (keys.length === 0) {
+    return { ok: false, error: '服务端未配置 GEMINI_API_KEY（请在脚本属性中设置）' };
+  }
+
+  let lastError = '';
+  for (let i = 0; i < keys.length; i++) {
+    const endpoint =
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' +
+      encodeURIComponent(keys[i]);
+    const resp = UrlFetchApp.fetch(endpoint, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    });
+    const code = resp.getResponseCode();
+    const rawText = resp.getContentText();
+    if (code >= 200 && code < 300) {
+      return { ok: true, rawText: rawText, usedBackup: i > 0 };
+    }
+    lastError = 'Gemini 接口返回错误 (' + code + '): ' + rawText.slice(0, 200);
+    // Only fall back to backup key on rate limit (429) or temporary overload (503)
+    if (code !== 429 && code !== 503) {
+      break;
+    }
+  }
+  return { ok: false, error: lastError };
+}
+
 function doGet(e) {
   const params = (e && e.parameter) || {};
   const auth = verifyKey_(params.key);
@@ -204,9 +238,6 @@ function doPost(e) {
       '请严格只返回一段 JSON 对象，不要包含 Markdown 代码块或任何多余文字，格式为：' +
       '{"es":"西语单词或短语","zh":"中文释义（保留词性如 m./f./adj./v.）","category":"口语或口译"}';
 
-    const endpoint =
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' +
-      encodeURIComponent(geminiKey);
     const payload = {
       contents: [
         {
@@ -219,18 +250,11 @@ function doPost(e) {
     };
 
     try {
-      const resp = UrlFetchApp.fetch(endpoint, {
-        method: 'post',
-        contentType: 'application/json',
-        payload: JSON.stringify(payload),
-        muteHttpExceptions: true
-      });
-      const code = resp.getResponseCode();
-      const rawText = resp.getContentText();
-      if (code < 200 || code >= 300) {
-        return jsonResponse_({ ok: false, error: 'Gemini 接口返回错误 (' + code + '): ' + rawText.slice(0, 200) });
+      const callRes = callGeminiWithFallback_(payload);
+      if (!callRes.ok) {
+        return jsonResponse_({ ok: false, error: callRes.error });
       }
-      const parsed = JSON.parse(rawText);
+      const parsed = JSON.parse(callRes.rawText);
       const text =
         parsed &&
         parsed.candidates &&
@@ -271,9 +295,6 @@ function doPost(e) {
       '{"es":"核心西班牙语单词或表达","zh":"简洁准确的中文释义（可保留词性或智利当地用法要点）","category":"口语或口译"}\n\n' +
       rawInput;
 
-    const endpoint =
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' +
-      encodeURIComponent(geminiKey);
     const payload = {
       contents: [
         {
@@ -285,18 +306,11 @@ function doPost(e) {
     };
 
     try {
-      const resp = UrlFetchApp.fetch(endpoint, {
-        method: 'post',
-        contentType: 'application/json',
-        payload: JSON.stringify(payload),
-        muteHttpExceptions: true
-      });
-      const code = resp.getResponseCode();
-      const rawText = resp.getContentText();
-      if (code < 200 || code >= 300) {
-        return jsonResponse_({ ok: false, error: 'Gemini 接口返回错误 (' + code + '): ' + rawText.slice(0, 200) });
+      const callRes = callGeminiWithFallback_(payload);
+      if (!callRes.ok) {
+        return jsonResponse_({ ok: false, error: callRes.error });
       }
-      const parsed = JSON.parse(rawText);
+      const parsed = JSON.parse(callRes.rawText);
       const text =
         parsed &&
         parsed.candidates &&
@@ -346,9 +360,6 @@ function doPost(e) {
       };
     });
 
-    const endpoint =
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' +
-      encodeURIComponent(geminiKey);
     const payload = {
       system_instruction: {
         parts: [{ text: systemText }]
@@ -357,18 +368,11 @@ function doPost(e) {
     };
 
     try {
-      const resp = UrlFetchApp.fetch(endpoint, {
-        method: 'post',
-        contentType: 'application/json',
-        payload: JSON.stringify(payload),
-        muteHttpExceptions: true
-      });
-      const code = resp.getResponseCode();
-      const rawText = resp.getContentText();
-      if (code < 200 || code >= 300) {
-        return jsonResponse_({ ok: false, error: 'Gemini 接口返回错误 (' + code + '): ' + rawText.slice(0, 200) });
+      const callRes = callGeminiWithFallback_(payload);
+      if (!callRes.ok) {
+        return jsonResponse_({ ok: false, error: callRes.error });
       }
-      const parsed = JSON.parse(rawText);
+      const parsed = JSON.parse(callRes.rawText);
       const reply =
         parsed &&
         parsed.candidates &&
