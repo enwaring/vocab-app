@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import {
   apiAddWord,
+  apiAskGemini,
   apiDeleteWord,
   apiListWords,
   apiOcrWord,
@@ -24,6 +25,7 @@ import {
   apiPing,
   apiUpdateWord,
   apiUploadImage,
+  ChatMessage,
 } from './lib/api';
 import { normalizeText } from './lib/normalize';
 import {
@@ -133,6 +135,13 @@ export default function App() {
 
   // Related words modal
   const [relatedTarget, setRelatedTarget] = useState<WordItem | null>(null);
+
+  // In-app Ask Gemini chat modal
+  const [aiWord, setAiWord] = useState<WordItem | null>(null);
+  const [aiMessages, setAiMessages] = useState<ChatMessage[]>([]);
+  const [aiInput, setAiInput] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
 
   // Study state
   const [studyMode, setStudyMode] = useState<'review' | 'browse'>('review');
@@ -406,6 +415,37 @@ export default function App() {
     }
   }
 
+  function openAiChat(word: WordItem) {
+    setAiWord(word);
+    setAiMessages([]);
+    setAiInput('');
+    setAiError('');
+    setAiLoading(false);
+  }
+
+  async function sendAiMessage(customText?: string) {
+    if (!aiWord) return;
+    const text = (customText ?? aiInput).trim();
+    if (!text || aiLoading) return;
+    if (!configured) {
+      setAiError('请先在「设置」连接 Google 表格后再使用');
+      return;
+    }
+    const nextMessages: ChatMessage[] = [...aiMessages, { role: 'user', text }];
+    setAiMessages(nextMessages);
+    setAiInput('');
+    setAiError('');
+    setAiLoading(true);
+    try {
+      const reply = await apiAskGemini(settings, aiWord, nextMessages);
+      setAiMessages([...nextMessages, { role: 'model', text: reply || '（未返回内容）' }]);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : '请求失败，请确认已更新并部署最新 Code.gs');
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
   function handleModalPaste(e: React.ClipboardEvent) {
     const items = e.clipboardData?.items;
     if (!items) return;
@@ -563,7 +603,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.6.6</span>
+          西语词库 <span className="app-badge">v0.7.0</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -585,7 +625,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.6.6</span>
+            <span className="app-badge">v0.7.0</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -732,6 +772,14 @@ export default function App() {
                           );
                         })()}
                         <div className="word-actions">
+                          <button
+                            className="icon-btn"
+                            onClick={() => openAiChat(w)}
+                            title="直接问 Gemini 关于这个词"
+                            style={{ color: 'var(--primary)', borderColor: '#99f6e4', background: '#f0fdfa' }}
+                          >
+                            <Sparkles size={13} /> 问 AI
+                          </button>
                           {w.image_url && (
                             <button
                               className="icon-btn"
@@ -835,6 +883,18 @@ export default function App() {
                         title="直接编辑当前词条"
                       >
                         <Edit3 size={13} /> 编辑
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openAiChat(currentStudyWord);
+                        }}
+                        title="直接问 Gemini 关于这个词"
+                        style={{ color: 'var(--primary)', borderColor: '#99f6e4', background: '#f0fdfa' }}
+                      >
+                        <Sparkles size={13} /> 问 AI
                       </button>
                     </div>
                     <div className="flashcard-es">{currentStudyWord.es || '（无西语）'}</div>
@@ -1219,6 +1279,92 @@ export default function App() {
                 关闭
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {aiWord && (
+        <div className="modal-backdrop" onClick={() => setAiWord(null)}>
+          <div className="modal ai-chat-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="ai-chat-header">
+              <h3 style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Sparkles size={16} color="#0f766e" /> 问 Gemini
+              </h3>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setAiWord(null)}
+                aria-label="关闭"
+              >
+                <X size={14} /> 关闭
+              </button>
+            </div>
+            <div className="ai-chat-word">
+              <strong>{aiWord.es || '（无西语）'}</strong>
+              {aiWord.zh ? ` — ${aiWord.zh}` : ''}
+            </div>
+            <div className="ai-quick-chips">
+              {[
+                '给 2 个情景例句并附中文翻译',
+                '这个词在智利当地怎么用？',
+                '有哪些近义词或容易混淆的词？',
+              ].map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  className="chip"
+                  disabled={aiLoading}
+                  onClick={() => sendAiMessage(q)}
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+            {aiError && <div className="error-box" style={{ marginBottom: 8 }}>{aiError}</div>}
+            <div className="ai-chat-messages">
+              {aiMessages.length === 0 ? (
+                <div style={{ textAlign: 'center', color: '#9ca3af', fontSize: 13, padding: '24px 0' }}>
+                  点上方快捷问题，或直接输入你想问的
+                </div>
+              ) : (
+                aiMessages.map((m, idx) => (
+                  <div
+                    key={idx}
+                    className={`ai-bubble ${m.role === 'user' ? 'ai-bubble-user' : 'ai-bubble-model'}`}
+                  >
+                    {m.text}
+                  </div>
+                ))
+              )}
+              {aiLoading && (
+                <div className="ai-bubble ai-bubble-model" style={{ color: '#6b7280' }}>
+                  Gemini 正在思考…
+                </div>
+              )}
+            </div>
+            <form
+              className="ai-chat-input-row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendAiMessage();
+              }}
+            >
+              <input
+                type="text"
+                placeholder="继续追问这个词…"
+                value={aiInput}
+                onChange={(e) => setAiInput(e.target.value)}
+                disabled={aiLoading}
+              />
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={aiLoading || !aiInput.trim()}
+                style={{ flexShrink: 0 }}
+              >
+                发送
+              </button>
+            </form>
           </div>
         </div>
       )}

@@ -749,3 +749,80 @@ select:focus {
   transition: opacity 0.25s ease, transform 0.25s ease;
   pointer-events: none;
 }
+
+/* In-app Ask Gemini chat modal */
+.ai-chat-modal {
+  max-width: 560px;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.ai-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.ai-chat-header h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.ai-chat-word {
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.ai-quick-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.ai-chat-messages {
+  flex: 1;
+  min-height: 160px;
+  max-height: 46vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 2px;
+  margin-bottom: 10px;
+}
+
+.ai-bubble {
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-width: 92%;
+}
+
+.ai-bubble-user {
+  align-self: flex-end;
+  background: var(--primary);
+  color: #fff;
+}
+
+.ai-bubble-model {
+  align-self: flex-start;
+  background: #f3f4f6;
+  color: var(--text);
+}
+
+.ai-chat-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

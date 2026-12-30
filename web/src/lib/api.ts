@@ -165,3 +165,46 @@ export async function apiParseGeminiText(
     window.clearTimeout(timeoutId);
   }
 }
+
+export interface ChatMessage {
+  role: 'user' | 'model';
+  text: string;
+}
+
+export async function apiAskGemini(
+  settings: AppSettings,
+  word: WordItem,
+  messages: ChatMessage[],
+): Promise<string> {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+  try {
+    const res = await fetch(normalizeUrl(settings.apiUrl), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        action: 'ask_gemini',
+        word: {
+          category: word.category,
+          es: word.es,
+          zh: word.zh,
+          note: word.note,
+        },
+        messages,
+        key: settings.apiKey.trim(),
+      }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as ApiResponse & { reply?: string };
+    if (!data.ok) throw new Error(data.error || 'Gemini 回复失败');
+    return data.reply || '';
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('请求超时（超过 25 秒），请稍后重试');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}

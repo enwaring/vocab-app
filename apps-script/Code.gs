@@ -321,6 +321,70 @@ function doPost(e) {
     }
   }
 
+  if (action === 'ask_gemini') {
+    const geminiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY') || '';
+    if (!geminiKey) {
+      return jsonResponse_({ ok: false, error: '服务端未配置 GEMINI_API_KEY（请在脚本属性中设置）' });
+    }
+    const word = body.word || {};
+    const messages = Array.isArray(body.messages) ? body.messages : [];
+    if (messages.length === 0) {
+      return jsonResponse_({ ok: false, error: '请输入要提问的内容' });
+    }
+    const systemText =
+      '你是一个简洁实用的西班牙语学习助手，用户目前在智利工作生活（涉及工程/口译与日常口语）。' +
+      '请围绕当前词条直接、清晰地回答用户的问题，避免寒暄和冗长套话。' +
+      (word.category ? '\n当前分类：' + String(word.category) : '') +
+      (word.es ? '\n西班牙语：' + String(word.es) : '') +
+      (word.zh ? '\n中文释义：' + String(word.zh) : '') +
+      (word.note ? '\n用户备注：' + String(word.note) : '');
+
+    const contents = messages.map(function (m) {
+      return {
+        role: m.role === 'model' ? 'model' : 'user',
+        parts: [{ text: String(m.text || '') }]
+      };
+    });
+
+    const endpoint =
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' +
+      encodeURIComponent(geminiKey);
+    const payload = {
+      system_instruction: {
+        parts: [{ text: systemText }]
+      },
+      contents: contents
+    };
+
+    try {
+      const resp = UrlFetchApp.fetch(endpoint, {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify(payload),
+        muteHttpExceptions: true
+      });
+      const code = resp.getResponseCode();
+      const rawText = resp.getContentText();
+      if (code < 200 || code >= 300) {
+        return jsonResponse_({ ok: false, error: 'Gemini 接口返回错误 (' + code + '): ' + rawText.slice(0, 200) });
+      }
+      const parsed = JSON.parse(rawText);
+      const reply =
+        parsed &&
+        parsed.candidates &&
+        parsed.candidates[0] &&
+        parsed.candidates[0].content &&
+        parsed.candidates[0].content.parts &&
+        parsed.candidates[0].content.parts[0] &&
+        parsed.candidates[0].content.parts[0].text
+          ? String(parsed.candidates[0].content.parts[0].text).trim()
+          : '';
+      return jsonResponse_({ ok: true, reply: reply });
+    } catch (err) {
+      return jsonResponse_({ ok: false, error: '请求 Gemini 失败: ' + String(err) });
+    }
+  }
+
   const sheet = getOrCreateSheet_();
 
   if (action === 'add') {
