@@ -29,10 +29,13 @@ import {
 } from './lib/api';
 import { normalizeText } from './lib/normalize';
 import {
+  DEFAULT_QUICK_PROMPTS,
   hasValidSettings,
   loadCachedWords,
+  loadQuickPrompts,
   loadSettings,
   saveCachedWords,
+  saveQuickPrompts,
   saveSettings,
 } from './lib/storage';
 import { AppSettings, Category, DraftWord, WordItem } from './types';
@@ -142,6 +145,10 @@ export default function App() {
   const [aiInput, setAiInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
+  const [quickPrompts, setQuickPrompts] = useState<string[]>(() => loadQuickPrompts());
+  const [quickPromptsDraft, setQuickPromptsDraft] = useState<string>(() =>
+    loadQuickPrompts().join('\n'),
+  );
 
   // Study state
   const [studyMode, setStudyMode] = useState<'review' | 'browse'>('review');
@@ -603,7 +610,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.7.0</span>
+          西语词库 <span className="app-badge">v0.7.1</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -625,7 +632,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.7.0</span>
+            <span className="app-badge">v0.7.1</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -981,45 +988,93 @@ export default function App() {
           )}
 
           {tab === 'settings' && (
-            <div className="card">
-              <h3 style={{ marginTop: 0 }}>连接 Google 表格</h3>
-              <p style={{ fontSize: 13, color: '#6b7280', marginTop: 0 }}>
-                这里填写的网址与口令<strong>仅保存在你当前设备的浏览器里</strong>，不会上传到 GitHub。
-              </p>
-              <form onSubmit={handleSaveSettings}>
+            <>
+              <div className="card">
+                <h3 style={{ marginTop: 0 }}>连接 Google 表格</h3>
+                <p style={{ fontSize: 13, color: '#6b7280', marginTop: 0 }}>
+                  这里填写的网址与口令<strong>仅保存在你当前设备的浏览器里</strong>，不会上传到 GitHub。
+                </p>
+                <form onSubmit={handleSaveSettings}>
+                  <div className="field">
+                    <label>Apps Script Web 应用 URL</label>
+                    <input
+                      type="url"
+                      placeholder="https://script.google.com/macros/s/.../exec"
+                      value={formUrl}
+                      onChange={(e) => setFormUrl(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label>访问口令（API_KEY）</label>
+                    <input
+                      type="password"
+                      placeholder="你在脚本属性中设置的 API_KEY"
+                      value={formKey}
+                      onChange={(e) => setFormKey(e.target.value)}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <button type="submit" className="btn btn-primary">
+                      保存设置
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={handleTestConnection}
+                      disabled={testing}
+                    >
+                      {testing ? '测试中…' : '测试连接'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              <div className="card">
+                <h3 style={{ marginTop: 0 }}>「问 Gemini」快捷提问</h3>
+                <p style={{ fontSize: 13, color: '#6b7280', marginTop: 0 }}>
+                  每行一条，会显示在「问 Gemini」弹窗顶部的快捷按钮里（仅保存在当前设备）。
+                </p>
                 <div className="field">
-                  <label>Apps Script Web 应用 URL</label>
-                  <input
-                    type="url"
-                    placeholder="https://script.google.com/macros/s/.../exec"
-                    value={formUrl}
-                    onChange={(e) => setFormUrl(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label>访问口令（API_KEY）</label>
-                  <input
-                    type="password"
-                    placeholder="你在脚本属性中设置的 API_KEY"
-                    value={formKey}
-                    onChange={(e) => setFormKey(e.target.value)}
+                  <textarea
+                    rows={4}
+                    value={quickPromptsDraft}
+                    onChange={(e) => setQuickPromptsDraft(e.target.value)}
+                    placeholder="每行输入一个常用问题"
                   />
                 </div>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  <button type="submit" className="btn btn-primary">
-                    保存设置
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      const next = quickPromptsDraft
+                        .split(/\r?\n/)
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      const finalPrompts = next.length > 0 ? next : DEFAULT_QUICK_PROMPTS;
+                      saveQuickPrompts(finalPrompts);
+                      setQuickPrompts(finalPrompts);
+                      setQuickPromptsDraft(finalPrompts.join('\n'));
+                      setNotice('快捷提问已保存');
+                    }}
+                  >
+                    保存快捷提问
                   </button>
                   <button
                     type="button"
                     className="btn"
-                    onClick={handleTestConnection}
-                    disabled={testing}
+                    onClick={() => {
+                      saveQuickPrompts(DEFAULT_QUICK_PROMPTS);
+                      setQuickPrompts(DEFAULT_QUICK_PROMPTS);
+                      setQuickPromptsDraft(DEFAULT_QUICK_PROMPTS.join('\n'));
+                      setNotice('已恢复默认快捷提问');
+                    }}
                   >
-                    {testing ? '测试中…' : '测试连接'}
+                    恢复默认
                   </button>
                 </div>
-              </form>
-            </div>
+              </div>
+            </>
           )}
         </main>
       </div>
@@ -1304,11 +1359,7 @@ export default function App() {
               {aiWord.zh ? ` — ${aiWord.zh}` : ''}
             </div>
             <div className="ai-quick-chips">
-              {[
-                '给 2 个情景例句并附中文翻译',
-                '这个词在智利当地怎么用？',
-                '有哪些近义词或容易混淆的词？',
-              ].map((q) => (
+              {quickPrompts.map((q) => (
                 <button
                   key={q}
                   type="button"
