@@ -346,8 +346,8 @@ function doPost(e) {
       return jsonResponse_({ ok: false, error: '请输入要提问的内容' });
     }
     const systemText =
-      '你是一个简洁实用的西班牙语学习助手，用户目前在智利工作生活（涉及工程/口译与日常口语）。' +
-      '请围绕当前词条直接、清晰地回答用户的问题，避免寒暄和冗长套话。' +
+      '你是一个简洁实用的西班牙语学习助手，用户目前在智利工作生活，主要涉及：1) 智利特许经营医院 EPC 项目（MOP、监理 Inspección Fiscal、合同、土建、机电、医疗设备、口译）；2) 智利当地日常口语。' +
+      '请围绕当前词条直接、清晰地回答用户的问题，贴近智利当地真实用法，避免寒暄和冗长套话。' +
       (word.category ? '\n当前分类：' + String(word.category) : '') +
       (word.es ? '\n西班牙语：' + String(word.es) : '') +
       (word.zh ? '\n中文释义：' + String(word.zh) : '') +

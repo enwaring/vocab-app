@@ -93,6 +93,31 @@ function renderMarkdownText(text: string): React.ReactNode {
   });
 }
 
+function getDynamicPrompts(word: WordItem, fallback: string[]): string[] {
+  if (word.id === '__global__') return fallback;
+  const es = (word.es || '').trim();
+  const isAcronym = /^[A-ZÁÉÍÓÚÑ0-9/\-]{2,8}$/.test(es);
+
+  if (word.category === '口译') {
+    const prompts = [
+      `“${es || '这个词'}”在智利特许经营医院 EPC 项目中怎么用？`,
+      `给 2 个医院工程会议或合同口译例句（附中文）`,
+    ];
+    if (isAcronym) {
+      prompts.push(`这个缩写在智利工程/医疗规范里全称和含义是什么？`);
+    } else {
+      prompts.push(`在和 MOP / 监理沟通时，有哪些近义或易混表达？`);
+    }
+    return prompts;
+  }
+
+  return [
+    `“${es || '这个词'}”在智利当地口语里怎么用？`,
+    `给 2 个智利日常对话例句（附中文翻译）`,
+    `和标准西语比有什么区别，或有哪些常见近义词？`,
+  ];
+}
+
 function compressImageForOcr(file: File, maxDim = 1024, quality = 0.75): Promise<{ dataUrl: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -680,7 +705,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.7.6</span>
+          西语词库 <span className="app-badge">v0.7.7</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -702,7 +727,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.7.6</span>
+            <span className="app-badge">v0.7.7</span>
           </h1>
           {configured && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -1535,7 +1560,7 @@ export default function App() {
             </div>
             {aiMessages.length === 0 && (
               <div className="ai-quick-chips">
-                {quickPrompts.map((q) => (
+                {getDynamicPrompts(aiWord, quickPrompts).map((q) => (
                   <button
                     key={q}
                     type="button"
