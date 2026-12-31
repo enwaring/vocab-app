@@ -59,6 +59,37 @@ function formatShortDate(iso?: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return <em key={idx}>{part.slice(1, -1)}</em>;
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return <code key={idx}>{part.slice(1, -1)}</code>;
+    }
+    return part;
+  });
+}
+
+function renderMarkdownText(text: string): React.ReactNode {
+  return text.split('\n').map((line, i, arr) => {
+    const bulletMatch = line.match(/^(\s*)[*-]\s+(.*)$/);
+    const content = bulletMatch
+      ? `${bulletMatch[1]}• ${bulletMatch[2]}`
+      : line;
+    return (
+      <span key={i}>
+        {renderInlineMarkdown(content)}
+        {i < arr.length - 1 ? '\n' : null}
+      </span>
+    );
+  });
+}
+
 function compressImageForOcr(file: File, maxDim = 1024, quality = 0.75): Promise<{ dataUrl: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -610,7 +641,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.7.1</span>
+          西语词库 <span className="app-badge">v0.7.2</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -632,7 +663,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.7.1</span>
+            <span className="app-badge">v0.7.2</span>
           </h1>
           {tab === 'words' && configured && (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -1358,19 +1389,21 @@ export default function App() {
               <strong>{aiWord.es || '（无西语）'}</strong>
               {aiWord.zh ? ` — ${aiWord.zh}` : ''}
             </div>
-            <div className="ai-quick-chips">
-              {quickPrompts.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  className="chip"
-                  disabled={aiLoading}
-                  onClick={() => sendAiMessage(q)}
-                >
-                  {q}
-                </button>
-              ))}
-            </div>
+            {aiMessages.length === 0 && (
+              <div className="ai-quick-chips">
+                {quickPrompts.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    className="chip"
+                    disabled={aiLoading}
+                    onClick={() => sendAiMessage(q)}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
             {aiError && <div className="error-box" style={{ marginBottom: 8 }}>{aiError}</div>}
             <div className="ai-chat-messages">
               {aiMessages.length === 0 ? (
@@ -1383,7 +1416,7 @@ export default function App() {
                     key={idx}
                     className={`ai-bubble ${m.role === 'user' ? 'ai-bubble-user' : 'ai-bubble-model'}`}
                   >
-                    {m.text}
+                    {m.role === 'model' ? renderMarkdownText(m.text) : m.text}
                   </div>
                 ))
               )}

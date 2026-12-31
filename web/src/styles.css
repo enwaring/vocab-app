@@ -752,8 +752,9 @@ select:focus {
 
 /* In-app Ask Gemini chat modal */
 .ai-chat-modal {
-  max-width: 560px;
-  max-height: 86vh;
+  max-width: 640px;
+  height: 82vh;
+  max-height: 92vh;
   display: flex;
   flex-direction: column;
 }
@@ -789,24 +790,38 @@ select:focus {
 
 .ai-chat-messages {
   flex: 1;
-  min-height: 160px;
-  max-height: 46vh;
+  min-height: 280px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 4px 2px;
+  gap: 10px;
+  padding: 6px 2px;
   margin-bottom: 10px;
 }
 
 .ai-bubble {
-  padding: 9px 12px;
+  padding: 10px 14px;
   border-radius: 12px;
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
   max-width: 92%;
+}
+
+.ai-bubble strong {
+  font-weight: 700;
+}
+
+.ai-bubble em {
+  font-style: italic;
+}
+
+.ai-bubble code {
+  background: rgba(15, 23, 42, 0.08);
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 13px;
 }
 
 .ai-bubble-user {
