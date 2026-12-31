@@ -12,6 +12,7 @@ import {
   Settings as SettingsIcon,
   Shuffle,
   Sparkles,
+  Star,
   Trash2,
   X,
 } from 'lucide-react';
@@ -32,9 +33,11 @@ import {
   DEFAULT_QUICK_PROMPTS,
   hasValidSettings,
   loadCachedWords,
+  loadFavorites,
   loadQuickPrompts,
   loadSettings,
   saveCachedWords,
+  saveFavorites,
   saveQuickPrompts,
   saveSettings,
 } from './lib/storage';
@@ -136,7 +139,8 @@ export default function App() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
-  const [catFilter, setCatFilter] = useState<'全部' | Category>('全部');
+  const [catFilter, setCatFilter] = useState<'全部' | '收藏' | Category>('全部');
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavorites());
   const [visibleCount, setVisibleCount] = useState(60);
 
   useEffect(() => {
@@ -231,11 +235,22 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+
+  function toggleFavorite(id: string) {
+    setFavoriteIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      saveFavorites(next);
+      return next;
+    });
+  }
+
   // Fuzzy accent/tilde-insensitive search across es, zh, note
   const filteredWords = useMemo(() => {
     const q = normalizeText(deferredQuery.trim());
     return words.filter((w) => {
-      if (catFilter !== '全部' && w.category !== catFilter) return false;
+      if (catFilter === '收藏' && !favoriteSet.has(w.id)) return false;
+      if (catFilter !== '全部' && catFilter !== '收藏' && w.category !== catFilter) return false;
       if (!q) return true;
       return (
         normalizeText(w.es).includes(q) ||
@@ -243,11 +258,12 @@ export default function App() {
         normalizeText(w.note).includes(q)
       );
     });
-  }, [words, deferredQuery, catFilter]);
+  }, [words, deferredQuery, catFilter, favoriteSet]);
 
   const studyPool = useMemo(() => {
+    if (catFilter === '收藏') return words.filter((w) => favoriteSet.has(w.id));
     return catFilter === '全部' ? words : words.filter((w) => w.category === catFilter);
-  }, [words, catFilter]);
+  }, [words, catFilter, favoriteSet]);
 
   const currentStudyWord =
     studyPool.length > 0 ? studyPool[studyIndex % studyPool.length] : null;
@@ -664,7 +680,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.7.5</span>
+          西语词库 <span className="app-badge">v0.7.6</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -686,7 +702,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.7.5</span>
+            <span className="app-badge">v0.7.6</span>
           </h1>
           {configured && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -792,7 +808,7 @@ export default function App() {
               </div>
 
               <div className="chips">
-                {(['全部', '口语', '口译'] as const).map((cat) => (
+                {(['全部', '收藏', '口语', '口译'] as const).map((cat) => (
                   <button
                     key={cat}
                     className={`chip ${catFilter === cat ? 'active' : ''}`}
@@ -804,7 +820,9 @@ export default function App() {
                     {cat}
                     {cat === '全部'
                       ? ` (${words.length})`
-                      : ` (${words.filter((w) => w.category === cat).length})`}
+                      : cat === '收藏'
+                        ? ` (${words.filter((w) => favoriteSet.has(w.id)).length})`
+                        : ` (${words.filter((w) => w.category === cat).length})`}
                   </button>
                 ))}
               </div>
@@ -866,6 +884,22 @@ export default function App() {
                         <div className="word-actions">
                           <button
                             className="icon-btn"
+                            onClick={() => toggleFavorite(w.id)}
+                            title={favoriteSet.has(w.id) ? '取消收藏' : '收藏'}
+                            style={
+                              favoriteSet.has(w.id)
+                                ? { color: '#d97706', borderColor: '#fde68a', background: '#fffbeb' }
+                                : undefined
+                            }
+                          >
+                            <Star
+                              size={13}
+                              fill={favoriteSet.has(w.id) ? '#f59e0b' : 'none'}
+                            />{' '}
+                            {favoriteSet.has(w.id) ? '已收藏' : '收藏'}
+                          </button>
+                          <button
+                            className="icon-btn"
                             onClick={() => openAiChat(w)}
                             title="直接问 Gemini 关于这个词"
                             style={{ color: 'var(--primary)', borderColor: '#99f6e4', background: '#f0fdfa' }}
@@ -921,7 +955,7 @@ export default function App() {
             <>
               <div className="study-toolbar">
                 <div className="chips" style={{ marginBottom: 0 }}>
-                  {(['全部', '口语', '口译'] as const).map((cat) => (
+                  {(['全部', '收藏', '口语', '口译'] as const).map((cat) => (
                     <button
                       key={cat}
                       className={`chip ${catFilter === cat ? 'active' : ''}`}
@@ -957,7 +991,7 @@ export default function App() {
               ) : (
                 <>
                   <div className="flashcard" onClick={() => setFlipped((f) => !f)}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
                       <span
                         className={`cat-tag ${
                           currentStudyWord.category === '口译' ? 'cat-interp' : 'cat-oral'
@@ -965,6 +999,26 @@ export default function App() {
                       >
                         {currentStudyWord.category || '口语'}
                       </span>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleFavorite(currentStudyWord.id);
+                        }}
+                        title={favoriteSet.has(currentStudyWord.id) ? '取消收藏' : '收藏'}
+                        style={
+                          favoriteSet.has(currentStudyWord.id)
+                            ? { color: '#d97706', borderColor: '#fde68a', background: '#fffbeb' }
+                            : undefined
+                        }
+                      >
+                        <Star
+                          size={13}
+                          fill={favoriteSet.has(currentStudyWord.id) ? '#f59e0b' : 'none'}
+                        />{' '}
+                        {favoriteSet.has(currentStudyWord.id) ? '已收藏' : '收藏'}
+                      </button>
                       <button
                         type="button"
                         className="icon-btn"

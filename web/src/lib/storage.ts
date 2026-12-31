@@ -77,3 +77,24 @@ export function saveQuickPrompts(prompts: string[]): void {
   const cleaned = prompts.map((p) => p.trim()).filter(Boolean);
   localStorage.setItem(QUICK_PROMPTS_KEY, JSON.stringify(cleaned));
 }
+
+const FAVORITES_KEY = 'vocab_app_favorites_v1';
+
+export function loadFavorites(): string[] {
+  try {
+    const raw = localStorage.getItem(FAVORITES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map((id) => String(id)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveFavorites(ids: string[]): void {
+  try {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(ids));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
