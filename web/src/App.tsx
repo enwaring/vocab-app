@@ -183,7 +183,7 @@ export default function App() {
   );
 
   // Study state
-  const [studyMode, setStudyMode] = useState<'review' | 'browse'>('review');
+  const [studyMode, setStudyMode] = useState<'review' | 'browse'>('browse');
   const [shuffleMode, setShuffleMode] = useState(true);
   const [studyIndex, setStudyIndex] = useState(0);
   const [studyHistory, setStudyHistory] = useState<number[]>([]);
@@ -664,7 +664,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.7.3</span>
+          西语词库 <span className="app-badge">v0.7.4</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -686,7 +686,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.7.3</span>
+            <span className="app-badge">v0.7.4</span>
           </h1>
           {configured && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -1192,31 +1192,67 @@ export default function App() {
           <div className="modal" onClick={(e) => e.stopPropagation()} onPaste={handleModalPaste}>
             <h3>{editingWord ? '编辑词条' : '新增词条'}</h3>
             <div style={{ marginBottom: 12 }}>
-              <label
-                className="btn"
-                style={{
-                  width: '100%',
-                  borderColor: 'var(--primary)',
-                  color: 'var(--primary)',
-                  background: '#f0fdfa',
-                  cursor: recognizing ? 'not-allowed' : 'pointer',
-                  opacity: recognizing ? 0.65 : 1,
-                }}
-              >
-                <Sparkles size={15} />
-                {recognizing ? 'AI 正在识别查词截图…' : '从查词截图自动识别填入（Gemini）'}
-                <input
-                  type="file"
-                  accept="image/*"
-                  style={{ display: 'none' }}
+              <div className="upload-actions" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn"
                   disabled={recognizing}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleOcrFile(file);
-                    e.target.value = '';
+                  onClick={async () => {
+                    if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+                      setError('当前浏览器不支持读取剪贴板，请点「上传截图识别」');
+                      return;
+                    }
+                    setError('');
+                    try {
+                      const items = await navigator.clipboard.read();
+                      for (const item of items) {
+                        const imgType = item.types.find((t) => t.startsWith('image/'));
+                        if (imgType) {
+                          const blob = await item.getType(imgType);
+                          const ext = imgType.split('/')[1] || 'png';
+                          const file = new File([blob], `ocr_${Date.now()}.${ext}`, { type: imgType });
+                          await handleOcrFile(file);
+                          return;
+                        }
+                      }
+                      setError('剪贴板里没有找到图片，请先截图后再点一次');
+                    } catch {
+                      setError('无法读取剪贴板，请允许浏览器剪贴板权限或点「上传截图识别」');
+                    }
                   }}
-                />
-              </label>
+                  style={{
+                    borderColor: 'var(--primary)',
+                    color: 'var(--primary)',
+                    background: '#f0fdfa',
+                  }}
+                >
+                  <Clipboard size={15} /> {recognizing ? '识别中…' : '粘贴截图识别'}
+                </button>
+                <label
+                  className="btn"
+                  style={{
+                    borderColor: 'var(--primary)',
+                    color: 'var(--primary)',
+                    background: '#f0fdfa',
+                    cursor: recognizing ? 'not-allowed' : 'pointer',
+                    opacity: recognizing ? 0.65 : 1,
+                    marginBottom: 0,
+                  }}
+                >
+                  <Sparkles size={15} /> {recognizing ? '识别中…' : '上传截图识别'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    disabled={recognizing}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleOcrFile(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
               {(recognizing || ocrProgress > 0) && (
                 <div className="upload-progress">
                   <div className="upload-progress-label">

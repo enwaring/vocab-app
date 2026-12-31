@@ -440,7 +440,7 @@ select:focus {
   margin-bottom: 12px;
 }
 
-.field label {
+.field > label {
   display: block;
   font-size: 13px;
   font-weight: 600;
