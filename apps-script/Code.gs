@@ -389,6 +389,53 @@ function doPost(e) {
     }
   }
 
+  if (action === 'suggest_prompts') {
+    const geminiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY') || '';
+    if (!geminiKey) {
+      return jsonResponse_({ ok: false, error: '服务端未配置 GEMINI_API_KEY（请在脚本属性中设置）' });
+    }
+    const word = body.word || {};
+    const prompt =
+      '请你根据下面这条西班牙语词条的具体含义、分类和备注，站在用户的真实场景（智利生活；以及智利特许经营医院 EPC 项目：MOP、监理 Inspección Fiscal、合同、土建、机电、医疗设备、口译）下，' +
+      '提出 3 个真正值得深入追问的、各不相同的短问题（每个 10~22 个字）。\n' +
+      '要求：严禁使用空洞的公式化模板（不要写“XX在智利怎么用”“给2个例句”这种万金油），要结合这个词本身的语义、易混淆点、语法搭配、或真实工程/生活细节来提问。\n' +
+      '请严格只返回一个 JSON 字符串数组，不要包含 Markdown 代码块或任何多余文字，例如：["问题1？","问题2？","问题3？"]\n\n' +
+      '分类：' + String(word.category || '口语') + '\n' +
+      '西语：' + String(word.es || '') + '\n' +
+      '中文：' + String(word.zh || '') + '\n' +
+      (word.note ? '备注：' + String(word.note) : '');
+
+    const payload = {
+      contents: [{ parts: [{ text: prompt }] }]
+    };
+
+    try {
+      const callRes = callGeminiWithFallback_(payload);
+      if (!callRes.ok) {
+        return jsonResponse_({ ok: false, error: callRes.error });
+      }
+      const parsed = JSON.parse(callRes.rawText);
+      const text =
+        parsed &&
+        parsed.candidates &&
+        parsed.candidates[0] &&
+        parsed.candidates[0].content &&
+        parsed.candidates[0].content.parts &&
+        parsed.candidates[0].content.parts[0] &&
+        parsed.candidates[0].content.parts[0].text
+          ? String(parsed.candidates[0].content.parts[0].text)
+          : '';
+      const cleaned = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+      const arr = JSON.parse(cleaned);
+      const prompts = Array.isArray(arr)
+        ? arr.map(function (s) { return String(s || '').trim(); }).filter(Boolean).slice(0, 3)
+        : [];
+      return jsonResponse_({ ok: true, prompts: prompts });
+    } catch (err) {
+      return jsonResponse_({ ok: false, error: '生成推荐问题失败: ' + String(err) });
+    }
+  }
+
   const sheet = getOrCreateSheet_();
 
   if (action === 'add') {

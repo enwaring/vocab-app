@@ -208,3 +208,34 @@ export async function apiAskGemini(
     window.clearTimeout(timeoutId);
   }
 }
+
+export async function apiSuggestPrompts(
+  settings: AppSettings,
+  word: WordItem,
+): Promise<string[]> {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(normalizeUrl(settings.apiUrl), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        action: 'suggest_prompts',
+        word: {
+          category: word.category,
+          es: word.es,
+          zh: word.zh,
+          note: word.note,
+        },
+        key: settings.apiKey.trim(),
+      }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as ApiResponse & { prompts?: string[] };
+    if (!data.ok) throw new Error(data.error || '生成推荐问题失败');
+    return Array.isArray(data.prompts) ? data.prompts : [];
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
