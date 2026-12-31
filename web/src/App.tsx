@@ -64,13 +64,13 @@ function formatShortDate(iso?: string): string {
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
+  const parts = text.split(/(\*\*[\s\S]+?\*\*|\*[^*\n]+?\*|`[^`\n]+?`)/g);
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+      return <strong key={idx}>{renderInlineMarkdown(part.slice(2, -2))}</strong>;
     }
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-      return <em key={idx}>{part.slice(1, -1)}</em>;
+      return <em key={idx}>{renderInlineMarkdown(part.slice(1, -1))}</em>;
     }
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return <code key={idx}>{part.slice(1, -1)}</code>;
@@ -81,6 +81,18 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
 
 function renderMarkdownText(text: string): React.ReactNode {
   return text.split('\n').map((line, i, arr) => {
+    const headingMatch = line.match(/^\s*#{1,6}\s+(.*)$/);
+    const newline = i < arr.length - 1 ? '\n' : null;
+    if (headingMatch) {
+      return (
+        <span key={i}>
+          <strong style={{ display: 'inline-block', fontSize: 15, marginTop: 4, color: '#0f172a' }}>
+            {renderInlineMarkdown(headingMatch[1])}
+          </strong>
+          {newline}
+        </span>
+      );
+    }
     const bulletMatch = line.match(/^(\s*)[*-]\s+(.*)$/);
     const content = bulletMatch
       ? `${bulletMatch[1]}• ${bulletMatch[2]}`
@@ -88,7 +100,7 @@ function renderMarkdownText(text: string): React.ReactNode {
     return (
       <span key={i}>
         {renderInlineMarkdown(content)}
-        {i < arr.length - 1 ? '\n' : null}
+        {newline}
       </span>
     );
   });
@@ -700,7 +712,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.8.1</span>
+          西语词库 <span className="app-badge">v0.8.2</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -722,7 +734,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.8.1</span>
+            <span className="app-badge">v0.8.2</span>
           </h1>
           {configured && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
