@@ -700,7 +700,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.8.0</span>
+          西语词库 <span className="app-badge">v0.8.1</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -722,7 +722,7 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.8.0</span>
+            <span className="app-badge">v0.8.1</span>
           </h1>
           {configured && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -1555,9 +1555,26 @@ export default function App() {
             </div>
             {aiMessages.length === 0 && (
               <div className="ai-quick-chips">
+                {aiWord.id !== '__global__' && (
+                  <button
+                    type="button"
+                    className="chip"
+                    disabled={aiLoading}
+                    onClick={() =>
+                      sendAiMessage('帮我深入聊聊这个词，可以讲讲用法、搭配、近义词辨析或有趣的小知识。')
+                    }
+                    style={{
+                      color: 'var(--primary)',
+                      borderColor: '#99f6e4',
+                      background: '#f0fdfa',
+                    }}
+                  >
+                    ✨ 深入聊聊这个词
+                  </button>
+                )}
                 {suggestingPrompts ? (
-                  <span style={{ fontSize: 12, color: '#6b7280' }}>
-                    AI 正在结合词条和场景生成专属问题…
+                  <span style={{ fontSize: 12, color: '#6b7280', alignSelf: 'center' }}>
+                    正在生成推荐问题…
                   </span>
                 ) : (
                   (aiWord.id !== '__global__' && suggestedPrompts.length > 0

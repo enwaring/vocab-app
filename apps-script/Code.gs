@@ -395,11 +395,13 @@ function doPost(e) {
       return jsonResponse_({ ok: false, error: '服务端未配置 GEMINI_API_KEY（请在脚本属性中设置）' });
     }
     const word = body.word || {};
+    const isInterp = String(word.category || '') === '口译';
     const prompt =
-      '请你根据下面这条西班牙语词条的具体含义、分类和备注，站在用户的真实场景（智利生活；以及智利特许经营医院 EPC 项目：MOP、监理 Inspección Fiscal、合同、土建、机电、医疗设备、口译）下，' +
-      '提出 3 个真正值得深入追问的、各不相同的短问题（每个 10~22 个字）。\n' +
-      '要求：严禁使用空洞的公式化模板（不要写“XX在智利怎么用”“给2个例句”这种万金油），要结合这个词本身的语义、易混淆点、语法搭配、或真实工程/生活细节来提问。\n' +
-      '请严格只返回一个 JSON 字符串数组，不要包含 Markdown 代码块或任何多余文字，例如：["问题1？","问题2？","问题3？"]\n\n' +
+      '请你根据下面这条西班牙语词条本身，提出 2 个自然、有意思、不生硬的短问题（每个 8~18 个字）。\n' +
+      (isInterp
+        ? '这是一个「口译/专业」词条：只有当它本身确实和工程、合同、医疗、建筑相关时，才可以结合智利特许经营医院 EPC 项目场景；同时优先考虑同近义词/易混淆词辨析。\n'
+        : '这是一个「口语/生活」词条：严禁硬扯到工地、EPC、监理或医院项目！请围绕“同近义词或易混淆词辨析”、“智利生活中的地道用法”或“有趣的文化/词源小知识”来出题。\n') +
+      '请严格只返回一个 JSON 字符串数组（恰好 2 个问题），不要包含 Markdown 代码块或任何多余文字，例如：["问题1？","问题2？"]\n\n' +
       '分类：' + String(word.category || '口语') + '\n' +
       '西语：' + String(word.es || '') + '\n' +
       '中文：' + String(word.zh || '') + '\n' +
@@ -428,7 +430,7 @@ function doPost(e) {
       const cleaned = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
       const arr = JSON.parse(cleaned);
       const prompts = Array.isArray(arr)
-        ? arr.map(function (s) { return String(s || '').trim(); }).filter(Boolean).slice(0, 3)
+        ? arr.map(function (s) { return String(s || '').trim(); }).filter(Boolean).slice(0, 2)
         : [];
       return jsonResponse_({ ok: true, prompts: prompts });
     } catch (err) {
