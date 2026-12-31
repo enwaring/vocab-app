@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Clipboard,
@@ -133,6 +133,7 @@ export default function App() {
   const [notice, setNotice] = useState('');
 
   // Filters & pagination
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [catFilter, setCatFilter] = useState<'全部' | Category>('全部');
@@ -461,6 +462,28 @@ export default function App() {
     setAiLoading(false);
   }
 
+  function openGlobalAiChat() {
+    openAiChat({
+      id: '__global__',
+      category: '',
+      es: '自由提问',
+      zh: '不限词条',
+      note: '',
+      created_at: '',
+      updated_at: '',
+      mastery: '0',
+      review_count: '0',
+      next_review: '',
+    });
+  }
+
+  function goToSearch() {
+    setTab('words');
+    window.setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 60);
+  }
+
   async function sendAiMessage(customText?: string) {
     if (!aiWord) return;
     const text = (customText ?? aiInput).trim();
@@ -641,7 +664,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="desktop-sidebar">
         <div className="sidebar-brand">
-          西语词库 <span className="app-badge">v0.7.2</span>
+          西语词库 <span className="app-badge">v0.7.3</span>
         </div>
         <nav className="sidebar-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -663,19 +686,49 @@ export default function App() {
         <header className="app-header">
           <h1 className="app-title">
             {navItems.find((n) => n.id === tab)?.label || '西语词库'}{' '}
-            <span className="app-badge">v0.7.2</span>
+            <span className="app-badge">v0.7.3</span>
           </h1>
-          {tab === 'words' && configured && (
-            <div style={{ display: 'flex', gap: 8 }}>
+          {configured && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              {tab === 'words' ? (
+                <button
+                  className="btn"
+                  onClick={() => refreshWords()}
+                  disabled={loading}
+                  title="刷新"
+                  style={{ padding: '8px 10px' }}
+                >
+                  <RefreshCw size={15} />
+                </button>
+              ) : (
+                <button
+                  className="btn"
+                  onClick={goToSearch}
+                  title="查词"
+                  style={{ padding: '8px 10px' }}
+                >
+                  <Search size={15} /> 查词
+                </button>
+              )}
               <button
                 className="btn"
-                onClick={() => refreshWords()}
-                disabled={loading}
-                title="刷新"
+                onClick={openGlobalAiChat}
+                title="问 Gemini"
+                style={{
+                  padding: '8px 10px',
+                  color: 'var(--primary)',
+                  borderColor: '#99f6e4',
+                  background: '#f0fdfa',
+                }}
               >
-                <RefreshCw size={15} />
+                <Sparkles size={15} /> AI
               </button>
-              <button className="btn btn-primary" onClick={openAddModal}>
+              <button
+                className="btn btn-primary"
+                onClick={openAddModal}
+                title="新增词条"
+                style={{ padding: '8px 12px' }}
+              >
                 <Plus size={15} /> 新增
               </button>
             </div>
@@ -727,6 +780,7 @@ export default function App() {
                 <div className="search-input-wrap">
                   <Search size={16} className="search-icon" />
                   <input
+                    ref={searchInputRef}
                     type="text"
                     placeholder=""
                     aria-label="搜索词库"
